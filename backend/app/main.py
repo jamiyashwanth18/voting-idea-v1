@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import inspect
 
-from app import errors
+from app import errors, ideas_service
 from app.database import DATABASE_URL, engine
 from app.routers import auth as auth_routes
 from app.routers import ideas as ideas_routes
@@ -106,7 +106,16 @@ _FIELD_HINTS = {
 
 @app.exception_handler(RequestValidationError)
 async def validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
-    """Sign-up input failures say which field to correct; other routes keep FastAPI's body."""
+    """Sign-up and idea input failures say which field to correct; others keep FastAPI's body."""
+    if request.method == "POST" and request.url.path == "/ideas":
+        fields = {str(e["loc"][-1]) for e in exc.errors()}
+        return JSONResponse(
+            status_code=errors.IDEA_INVALID.status,
+            content={
+                "code": errors.IDEA_INVALID.code,
+                "message": ideas_service.invalid_idea_message(fields),
+            },
+        )
     if request.url.path != "/auth/signup":
         return JSONResponse(status_code=422, content={"detail": jsonable_encoder(exc.errors())})
     fields = {str(e["loc"][-1]) for e in exc.errors() if e["loc"][-1] in _FIELD_HINTS}

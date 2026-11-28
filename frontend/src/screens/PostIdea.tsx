@@ -6,34 +6,28 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
+import { clearSessionToken, getSessionToken, subscribeSession } from "@/lib/api";
 
-const { Button, Input, Textarea, Label, Avatar } = UI;
+const { Button, Input, Textarea, Label } = UI;
 
-const { Plus, Check, User, Clock, ArrowLeft, ArrowRight, AlertCircle, CheckCircle } = Icons;
+const { Plus, User, ArrowLeft, ArrowRight, AlertCircle, CheckCircle } = Icons;
 
 const TITLE_MAX = 100;
 const DESC_MAX = 500;
-const RATE_LIMIT = 3;
-const RATE_WINDOW_MS = 60000;
-const ME = { email: "maya.okafor@northfield.example", name: "Maya Okafor" };
 
 const EASE = "cubic-bezier(0.6, 0, 0.2, 1)";
 
 export default function Screen() {
   const navigate = useNavigate();
-  const [view, setView] = React.useState("in"); // in | out | offline
+  const [loggedIn, setLoggedIn] = React.useState(() => getSessionToken() !== null);
   const [title, setTitle] = React.useState("");
   const [desc, setDesc] = React.useState("");
   const [attempted, setAttempted] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
   const [success, setSuccess] = React.useState(null);
-  const [serverError, setServerError] = React.useState(false);
-  const [posted, setPosted] = React.useState([]);
-  const [stamps, setStamps] = React.useState([]);
-  const [now, setNow] = React.useState(Date.now());
-  const [refused, setRefused] = React.useState(false);
-  const [windowPassed, setWindowPassed] = React.useState(false);
-  const timerRef = React.useRef(null);
+  const [formError, setFormError] = React.useState(null);
+  const mounted = React.useRef(true);
 
   const P = brand.primaryColor;
   const A = brand.accentColor;
@@ -41,32 +35,15 @@ export default function Screen() {
   const tint = (n) => `color-mix(in srgb, ${P} ${n}%, transparent)`;
   const line = `1px solid ${tint(30)}`;
 
-  // Ticker only runs while a rate-limit window is open; cleaned up on unmount.
   React.useEffect(() => {
-    if (stamps.length === 0) return undefined;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [stamps.length]);
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
-  React.useEffect(
-    () => () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    },
-    [],
-  );
-
-  const active = stamps.filter((s) => now - s < RATE_WINDOW_MS);
-  const limited = active.length >= RATE_LIMIT;
-  const retrySecs = limited
-    ? Math.max(1, Math.ceil((Math.min(...active) + RATE_WINDOW_MS - now) / 1000))
-    : 0;
-
-  React.useEffect(() => {
-    if (refused && !limited) {
-      setRefused(false);
-      setWindowPassed(true);
-    }
-  }, [refused, limited]);
+  // The session token is the truth: a log out or an expired session prompts to log in.
+  React.useEffect(() => subscribeSession(() => setLoggedIn(getSessionToken() !== null)), []);
 
   React.useEffect(() => {
     if (success) {
@@ -96,51 +73,68 @@ export default function Screen() {
     if (el) el.focus();
   };
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     if (submitting) return;
     setAttempted(true);
     setSuccess(null);
-    setServerError(false);
-    setWindowPassed(false);
+    setFormError(null);
 
-    const tErr = titleBlank || titleLen > TITLE_MAX;
-    const dErr = descBlank || descLen > DESC_MAX;
-    if (tErr) {
+    if (getSessionToken() === null) {
+      setLoggedIn(false);
+      return;
+    }
+    if (titleBlank || titleLen > TITLE_MAX) {
       focusId("pi-title");
       return;
     }
-    if (dErr) {
+    if (descBlank || descLen > DESC_MAX) {
       focusId("pi-desc");
       return;
     }
 
-    const t = Date.now();
-    setNow(t);
-    const open = stamps.filter((s) => t - s < RATE_WINDOW_MS);
-    if (open.length >= RATE_LIMIT) {
-      setRefused(true);
-      return;
-    }
-
-    const snapshot = { title: title.trim(), description: desc.trim() };
     setSubmitting(true);
-    timerRef.current = setTimeout(() => {
-      setSubmitting(false);
-      if (view === "offline") {
-        setServerError(true);
-        return;
-      }
-      const stamp = Date.now();
-      setNow(stamp);
-      setStamps((s) => [...s.filter((x) => stamp - x < RATE_WINDOW_MS), stamp]);
-      const idea = { id: stamp, ...snapshot };
-      setPosted((list) => [idea, ...list]);
-      setSuccess(idea);
+    let result;
+    try {
+      result = await api.POST("/ideas", {
+        body: { title: title.trim(), description: desc.trim() },
+      });
+    } catch {
+      result = null;
+    }
+    if (!mounted.current) return;
+    setSubmitting(false);
+
+    if (result && result.data) {
+      setSuccess({ id: result.data.id, title: result.data.title });
       setTitle("");
       setDesc("");
       setAttempted(false);
-    }, 800);
+      return;
+    }
+
+    const status = result && result.response ? result.response.status : 0;
+    if (status === 401) {
+      clearSessionToken();
+      setLoggedIn(false);
+    } else if (status === 429) {
+      setFormError({
+        title: "That is a lot of ideas, quickly. Try again in a moment.",
+        body: "Nothing was posted, and your words are still below.",
+      });
+    } else if (status === 422) {
+      setFormError({
+        title: "The board did not accept your idea.",
+        body:
+          (result.error && result.error.message) ||
+          "Enter a title of 1 to 100 characters and a description of 1 to 500 characters.",
+      });
+    } else {
+      setFormError({
+        title: "The board did not answer, so your idea was not posted.",
+        body: "Your title and description are still here. Check your connection and press Post idea again.",
+      });
+    }
   };
 
   const counter = (n, max, id) => {
@@ -236,98 +230,7 @@ export default function Screen() {
     </p>
   );
 
-  const previewTitle = title.trim() || "Your title appears here";
-  const previewDesc =
-    desc.trim() ||
-    "Your description appears here, in the same words and line breaks people will read on the board.";
-  const hasTitle = title.trim().length > 0;
-  const hasDesc = desc.trim().length > 0;
-
-  const ideaCard = (idea, key, fresh) => (
-    <article
-      key={key}
-      className={fresh ? "pi-enter" : undefined}
-      style={{
-        display: "flex",
-        gap: 16,
-        border: line,
-        borderRadius: 28,
-        padding: 18,
-        backgroundColor: tint(4),
-      }}
-    >
-      <div
-        style={{
-          flex: "0 0 64px",
-          height: 64,
-          borderRadius: 20,
-          border: `1px solid ${P}`,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          color: P,
-        }}
-      >
-        <span
-          style={{
-            fontFamily: brand.fontHeading,
-            fontSize: 21,
-            fontWeight: 800,
-            lineHeight: 1,
-            fontVariantNumeric: "tabular-nums",
-          }}
-        >
-          0
-        </span>
-        <span style={{ fontSize: 13 }}>votes</span>
-      </div>
-      <div style={{ minWidth: 0 }}>
-        <h3
-          style={{
-            fontFamily: brand.fontHeading,
-            fontSize: 21,
-            fontWeight: 700,
-            lineHeight: 1.2,
-            margin: 0,
-            color: P,
-            overflowWrap: "anywhere",
-          }}
-        >
-          {idea.title}
-        </h3>
-        <p
-          style={{
-            fontSize: 16,
-            lineHeight: 1.5,
-            margin: "6px 0 12px",
-            color: P,
-            overflowWrap: "anywhere",
-          }}
-        >
-          {idea.description}
-        </p>
-        <p
-          style={{
-            fontSize: 13,
-            margin: 0,
-            color: P,
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-          }}
-        >
-          <User aria-hidden="true" className="w-4 h-4" /> {ME.name} · just now
-        </p>
-      </div>
-    </article>
-  );
-
-  const viewOptions = [
-    { key: "in", label: "Logged in" },
-    { key: "out", label: "Logged out" },
-    { key: "offline", label: "Board unreachable" },
-  ];
+  const hasDraft = title.trim().length > 0 || desc.trim().length > 0;
 
   return (
     <div
@@ -351,12 +254,10 @@ export default function Screen() {
         .pi-field { transition: border-color 400ms ${EASE}, background-color 400ms ${EASE}; }
         .pi-field::placeholder { color: ${P}; opacity: 0.6; }
         .pi-enter { animation: pi-enter 450ms ${EASE} both; }
-        .pi-spin { width: 16px; height: 16px; border-radius: 9999px; border: 2px solid ${BG}; border-right-color: transparent; animation: pi-spin 1800ms linear infinite; }
         @keyframes pi-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-        @keyframes pi-spin { to { transform: rotate(360deg); } }
         @media (prefers-reduced-motion: reduce) {
           .pi-btn, .pi-field { transition: none; }
-          .pi-enter, .pi-spin { animation: none; }
+          .pi-enter { animation: none; }
         }
       `}</style>
 
@@ -370,7 +271,6 @@ export default function Screen() {
           gap: 28,
         }}
       >
-        {/* Hero band */}
         <header style={{ backgroundColor: P, color: BG, borderRadius: 28, padding: 28 }}>
           <span
             style={{
@@ -404,7 +304,7 @@ export default function Screen() {
         </header>
 
         <main style={{ display: "flex", flexDirection: "column", gap: 28 }}>
-          {view === "out" ? (
+          {!loggedIn ? (
             <section
               aria-labelledby="pi-out-h"
               className="pi-enter"
@@ -423,24 +323,8 @@ export default function Screen() {
               </h2>
               <p style={{ fontSize: 17, margin: "0 0 24px" }}>
                 Anyone can read the board, but posting takes an account. Nothing was posted.
-                {hasTitle || hasDesc
-                  ? " Your draft is kept and will be here when you come back."
-                  : ""}
+                {hasDraft ? " Your draft is kept and will be here when you come back." : ""}
               </p>
-              {(hasTitle || hasDesc) && (
-                <p
-                  style={{
-                    fontSize: 15,
-                    margin: "0 0 24px",
-                    border: line,
-                    borderRadius: 20,
-                    padding: 12,
-                    overflowWrap: "anywhere",
-                  }}
-                >
-                  <strong>Draft:</strong> {title.trim() || "Untitled"}
-                </p>
-              )}
               <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
                 <Button
                   type="button"
@@ -496,12 +380,10 @@ export default function Screen() {
                   Write it up
                 </h2>
                 <span
-                  style={{ display: "inline-flex", alignItems: "center", gap: 12, fontSize: 15 }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 15 }}
                 >
-                  <Avatar name={ME.name} />
-                  <span>
-                    Posting as <strong>{ME.email}</strong>
-                  </span>
+                  <User aria-hidden="true" className="w-4 h-4" />
+                  <span>Posting as your account</span>
                 </span>
               </div>
 
@@ -540,56 +422,7 @@ export default function Screen() {
                 </div>
               )}
 
-              {refused && limited && (
-                <div
-                  role="alert"
-                  style={{
-                    border: `1px solid ${A}`,
-                    borderRadius: 22,
-                    padding: 16,
-                    display: "flex",
-                    gap: 12,
-                    alignItems: "flex-start",
-                  }}
-                >
-                  <Clock
-                    aria-hidden="true"
-                    className="w-5 h-5 shrink-0"
-                    style={{ marginTop: 2, color: A }}
-                  />
-                  <div>
-                    <p style={{ margin: 0, fontWeight: 700, color: A }}>
-                      That is a lot of ideas, quickly. Try again in{" "}
-                      <span style={{ fontVariantNumeric: "tabular-nums" }}>{retrySecs}</span>{" "}
-                      {retrySecs === 1 ? "second" : "seconds"}.
-                    </p>
-                    <p style={{ margin: "6px 0 0", fontSize: 15 }}>
-                      The board allows {RATE_LIMIT} new ideas a minute per person. Nothing was
-                      posted, and your words are still below.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {windowPassed && !limited && (
-                <div
-                  role="status"
-                  style={{
-                    border: line,
-                    borderRadius: 22,
-                    padding: 12,
-                    display: "flex",
-                    gap: 12,
-                    alignItems: "center",
-                    fontSize: 15,
-                  }}
-                >
-                  <CheckCircle aria-hidden="true" className="w-4 h-4 shrink-0" />
-                  <span>The wait is over. You can post again.</span>
-                </div>
-              )}
-
-              {serverError && (
+              {formError && (
                 <div
                   role="alert"
                   style={{
@@ -607,18 +440,12 @@ export default function Screen() {
                     style={{ marginTop: 2, color: A }}
                   />
                   <div>
-                    <p style={{ margin: 0, fontWeight: 700, color: A }}>
-                      The board did not answer, so your idea was not posted.
-                    </p>
-                    <p style={{ margin: "6px 0 0", fontSize: 15 }}>
-                      Your title and description are still here. Check your connection and press
-                      Post idea again.
-                    </p>
+                    <p style={{ margin: 0, fontWeight: 700, color: A }}>{formError.title}</p>
+                    <p style={{ margin: "6px 0 0", fontSize: 15 }}>{formError.body}</p>
                   </div>
                 </div>
               )}
 
-              {/* Title */}
               <div>
                 <div
                   style={{
@@ -650,7 +477,6 @@ export default function Screen() {
                 {titleError && errLine("pi-title-error", titleError)}
               </div>
 
-              {/* Description */}
               <div>
                 <div
                   style={{
@@ -681,85 +507,6 @@ export default function Screen() {
                 {descError && errLine("pi-desc-error", descError)}
               </div>
 
-              {/* Live preview: signature ballot-slip */}
-              <div>
-                <p
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 700,
-                    margin: "0 0 6px",
-                    letterSpacing: "0.04em",
-                    textTransform: "uppercase",
-                  }}
-                >
-                  How it will look on the board
-                </p>
-                <div
-                  aria-label="Preview of your idea"
-                  role="group"
-                  style={{
-                    display: "flex",
-                    gap: 16,
-                    border: `1px dashed ${P}`,
-                    borderRadius: 28,
-                    padding: 18,
-                    opacity: hasTitle || hasDesc ? 1 : 0.75,
-                    transition: `opacity 450ms ${EASE}`,
-                  }}
-                >
-                  <div
-                    style={{
-                      flex: "0 0 64px",
-                      height: 64,
-                      borderRadius: 20,
-                      border: `1px solid ${P}`,
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontFamily: brand.fontHeading,
-                        fontSize: 21,
-                        fontWeight: 800,
-                        lineHeight: 1,
-                        fontVariantNumeric: "tabular-nums",
-                      }}
-                    >
-                      0
-                    </span>
-                    <span style={{ fontSize: 13 }}>votes</span>
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <p
-                      style={{
-                        fontFamily: brand.fontHeading,
-                        fontSize: 21,
-                        fontWeight: 700,
-                        lineHeight: 1.2,
-                        margin: 0,
-                        fontStyle: hasTitle ? "normal" : "italic",
-                        overflowWrap: "anywhere",
-                      }}
-                    >
-                      {previewTitle}
-                    </p>
-                    <p
-                      style={{
-                        fontSize: 16,
-                        margin: "6px 0 0",
-                        fontStyle: hasDesc ? "normal" : "italic",
-                        overflowWrap: "anywhere",
-                      }}
-                    >
-                      {previewDesc}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16 }}>
                   <Button
@@ -770,9 +517,7 @@ export default function Screen() {
                     aria-busy={submitting ? "true" : "false"}
                   >
                     {submitting ? (
-                      <>
-                        <span className="pi-spin" aria-hidden="true" /> Posting…
-                      </>
+                      "Posting…"
                     ) : (
                       <>
                         <Plus aria-hidden="true" className="w-4 h-4" /> Post idea
@@ -787,74 +532,9 @@ export default function Screen() {
                   Posted ideas are permanent: there is no edit or delete. Title up to {TITLE_MAX}{" "}
                   characters, description up to {DESC_MAX}.
                 </p>
-                {active.length > 0 && (
-                  <p
-                    style={{
-                      fontSize: 13,
-                      margin: 0,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 6,
-                      fontVariantNumeric: "tabular-nums",
-                    }}
-                  >
-                    <Clock aria-hidden="true" className="w-4 h-4" />
-                    {active.length} of {RATE_LIMIT} posts used this minute
-                    {limited ? ` · next one in ${retrySecs}s` : ""}
-                  </p>
-                )}
               </div>
             </form>
           )}
-
-          {/* Posted this session */}
-          <section
-            aria-labelledby="pi-posted-h"
-            style={{ display: "flex", flexDirection: "column", gap: 16 }}
-          >
-            <h2
-              id="pi-posted-h"
-              style={{ fontFamily: brand.fontHeading, fontSize: 21, fontWeight: 700, margin: 0 }}
-            >
-              Posted this visit{" "}
-              <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 500, fontSize: 16 }}>
-                ({posted.length})
-              </span>
-            </h2>
-            {posted.length === 0 ? (
-              <div style={{ border: `1px dashed ${P}`, borderRadius: 28, padding: 24 }}>
-                <p
-                  style={{
-                    fontFamily: brand.fontHeading,
-                    fontSize: 21,
-                    fontWeight: 700,
-                    margin: "0 0 6px",
-                  }}
-                >
-                  Nothing posted yet
-                </p>
-                <p style={{ fontSize: 16, margin: 0 }}>
-                  Ideas you post on this visit land here first, then take their place on the board
-                  by vote count.
-                </p>
-              </div>
-            ) : (
-              <ul
-                style={{
-                  listStyle: "none",
-                  margin: 0,
-                  padding: 0,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 12,
-                }}
-              >
-                {posted.map((idea, i) => (
-                  <li key={idea.id}>{ideaCard(idea, idea.id, i === 0)}</li>
-                ))}
-              </ul>
-            )}
-          </section>
         </main>
 
         <footer
@@ -874,48 +554,6 @@ export default function Screen() {
               How it works
             </button>
           </nav>
-
-          <fieldset style={{ border: line, borderRadius: 22, padding: 12, margin: 0 }}>
-            <legend style={{ fontSize: 13, fontWeight: 700, padding: "0 6px" }}>
-              Prototype view: preview this screen as
-            </legend>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-              {viewOptions.map((o) => {
-                const on = view === o.key;
-                return (
-                  <button
-                    key={o.key}
-                    type="button"
-                    aria-pressed={on}
-                    className="pi-btn"
-                    onClick={() => {
-                      setView(o.key);
-                      setServerError(false);
-                    }}
-                    style={{
-                      borderRadius: 9999,
-                      minHeight: 44,
-                      padding: "6px 18px",
-                      fontFamily: brand.fontBody,
-                      fontSize: 15,
-                      fontWeight: 600,
-                      cursor: "pointer",
-                      border: `1px solid ${P}`,
-                      backgroundColor: on ? P : "transparent",
-                      color: on ? BG : P,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 6,
-                    }}
-                  >
-                    {on && <Check aria-hidden="true" className="w-4 h-4" />}
-                    {o.label}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-
           <p style={{ fontSize: 13, margin: 0 }}>
             Voting idea V1 · Version 1: no password reset, no edits, no deletes.
           </p>

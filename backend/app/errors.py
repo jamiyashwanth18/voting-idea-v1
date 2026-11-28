@@ -37,6 +37,11 @@ NOT_AUTHENTICATED = ApiError(
 )
 
 # Ideas
+IDEA_INVALID = ApiError(
+    HTTPStatus.UNPROCESSABLE_ENTITY,
+    "IDEA_INVALID",
+    "Enter a title of 1 to 100 characters and a description of 1 to 500 characters.",
+)
 INVALID_CURSOR = ApiError(
     HTTPStatus.UNPROCESSABLE_ENTITY,
     "INVALID_CURSOR",

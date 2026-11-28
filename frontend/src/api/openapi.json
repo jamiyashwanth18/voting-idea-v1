@@ -203,7 +203,7 @@
           "Ideas"
         ],
         "summary": "Create Idea",
-        "description": "Post an idea. Logged-in users only.",
+        "description": "Post an idea attributed to the signed-in user. Logged-in users only; rate limited.",
         "operationId": "create_idea_ideas_post",
         "security": [
           {
@@ -242,11 +242,21 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Enter a title of 1 to 100 characters and a description of 1 to 500 characters.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -503,7 +513,8 @@
           "title",
           "description"
         ],
-        "title": "IdeaCreate"
+        "title": "IdeaCreate",
+        "description": "Request body of POST /ideas. Server-side limits: title 1-100, description 1-500."
       },
       "IdeaPage": {
         "properties": {

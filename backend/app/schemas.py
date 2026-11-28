@@ -94,6 +94,15 @@ class IdeaRead(ApiModel):
     )
 
 
+class IdeaCreate(ApiModel):
+    """Request body of POST /ideas. Server-side limits: title 1-100, description 1-500."""
+
+    title: str = Field(min_length=1, max_length=100, description="Title of the idea.")
+    description: str = Field(
+        min_length=1, max_length=500, description="Short description of the idea."
+    )
+
+
 class IdeaPage(ApiModel):
     """One page of the ranked board: vote count desc, newest first, then id desc."""
 

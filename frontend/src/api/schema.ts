@@ -104,7 +104,7 @@ export interface paths {
         put?: never;
         /**
          * Create Idea
-         * @description Post an idea. Logged-in users only.
+         * @description Post an idea attributed to the signed-in user. Logged-in users only; rate limited.
          */
         post: operations["create_idea_ideas_post"];
         delete?: never;
@@ -178,7 +178,10 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** IdeaCreate */
+        /**
+         * IdeaCreate
+         * @description Request body of POST /ideas. Server-side limits: title 1-100, description 1-500.
+         */
         IdeaCreate: {
             /**
              * Title
@@ -531,13 +534,22 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Enter a title of 1 to 100 characters and a description of 1 to 500 characters. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many attempts. Try again later. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
