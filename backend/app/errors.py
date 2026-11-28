@@ -48,6 +48,12 @@ INVALID_CURSOR = ApiError(
     "The page cursor is not valid. Reload the board from the first page.",
 )
 
+# Vote
+IDEA_NOT_FOUND = ApiError(HTTPStatus.NOT_FOUND, "IDEA_NOT_FOUND", "This idea does not exist.")
+ALREADY_VOTED = ApiError(
+    HTTPStatus.CONFLICT, "ALREADY_VOTED", "You have already voted for this idea."
+)
+
 
 class ApiException(Exception):
     """Raised by a route; the app turns it into {"code", "message"} with the error's status."""

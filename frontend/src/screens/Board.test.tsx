@@ -227,6 +227,84 @@ describe("Board ranking", () => {
   });
 });
 
+describe("Board upvote", () => {
+  function signIn() {
+    window.localStorage.setItem("session_token", crypto.randomUUID());
+  }
+
+  it("[AC-024] adds exactly one vote and shows that the user has voted", async () => {
+    signIn();
+    post.mockResolvedValue({ data: idea(1, 10), response: { status: 200 } });
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: /^Upvote Idea title 1/ }));
+    expect(
+      await screen.findByRole("button", { name: "You voted for Idea title 1" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith("/ideas/{idea_id}/vote", {
+      params: { path: { idea_id: "idea-1" } },
+    });
+    expect(screen.getByLabelText("10 votes")).toBeInTheDocument();
+    expect(screen.getByText("Vote counted for “Idea title 1”.")).toBeInTheDocument();
+  });
+
+  it("[AC-025] counts a vote on the user's own idea like any other", async () => {
+    signIn();
+    get.mockResolvedValue({ data: { items: [idea(1, 0)], nextCursor: null } });
+    post.mockResolvedValue({ data: idea(1, 1), response: { status: 200 } });
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: /^Upvote Idea title 1/ }));
+    expect(await screen.findByLabelText("1 vote")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "You voted for Idea title 1" })).toBeInTheDocument();
+  });
+
+  it("[AC-026] sends one request for repeated clicks while a vote is pending", async () => {
+    signIn();
+    let finish: (value: unknown) => void = () => {};
+    post.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    renderScreen();
+    const button = await screen.findByRole("button", { name: /^Upvote Idea title 1/ });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(post).toHaveBeenCalledTimes(1);
+    finish({ data: idea(1, 10), response: { status: 200 } });
+    expect(await screen.findByLabelText("10 votes")).toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("[AC-026] shows the already-voted message and sends nothing on a second click", async () => {
+    signIn();
+    post.mockResolvedValue({ data: idea(1, 10), response: { status: 200 } });
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: /^Upvote Idea title 1/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "You voted for Idea title 1" }));
+    expect(await screen.findByText(/You have already voted on “Idea title 1”/)).toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("10 votes")).toBeInTheDocument();
+  });
+
+  it("[AC-026] shows the already-voted message when the server says it already has the vote", async () => {
+    signIn();
+    post.mockResolvedValue({ error: { code: "ALREADY_VOTED" }, response: { status: 409 } });
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: /^Upvote Idea title 1/ }));
+    expect(await screen.findByText(/You have already voted on “Idea title 1”/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "You voted for Idea title 1" })).toBeInTheDocument();
+    expect(screen.getByLabelText("9 votes")).toBeInTheDocument();
+  });
+
+  it("[AC-024] keeps the count and says so when the vote cannot be sent", async () => {
+    signIn();
+    post.mockRejectedValue(new Error("offline"));
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: /^Upvote Idea title 1/ }));
+    expect(await screen.findByText(/could not be sent/)).toBeInTheDocument();
+    expect(screen.getByLabelText("9 votes")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Upvote Idea title 1/ })).toBeInTheDocument();
+  });
+});
+
 describe("Board log out", () => {
   it("[AC-008] logs out: calls the API, drops the token and shows the logged-out state", async () => {
     window.localStorage.setItem("session_token", crypto.randomUUID());

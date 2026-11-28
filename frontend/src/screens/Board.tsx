@@ -87,6 +87,7 @@ export default function Screen() {
   const [limitedUntil, setLimitedUntil] = React.useState(0);
   const [clock, setClock] = React.useState(Date.now());
   const stamps = React.useRef([]);
+  const pendingVotes = React.useRef(new Set());
   const promptRef = React.useRef(null);
   const requestId = React.useRef(0);
 
@@ -204,7 +205,12 @@ export default function Screen() {
     setNotice("You are logged out. Your session on this device has ended.");
   }
 
-  function vote(idea) {
+  function alreadyVoted(idea) {
+    setMyVotes((prev) => (prev.includes(idea.id) ? prev : [...prev, idea.id]));
+    setNotice("You have already voted on “" + idea.title + "”. Votes are permanent, one per idea.");
+  }
+
+  async function vote(idea) {
     if (!member || getSessionToken() === null) {
       setViewer("visitor");
       setPromptId(idea.id);
@@ -212,11 +218,11 @@ export default function Screen() {
       return;
     }
     if (myVotes.includes(idea.id)) {
-      setNotice(
-        "You have already voted on “" + idea.title + "”. Votes are permanent, one per idea.",
-      );
+      alreadyVoted(idea);
       return;
     }
+    // Repeated clicks while a vote for this idea is on its way send nothing more.
+    if (pendingVotes.current.has(idea.id)) return;
     const now = Date.now();
     const recent = stamps.current.filter((t) => now - t < WINDOW_MS);
     if (recent.length >= VOTE_LIMIT) {
@@ -226,10 +232,40 @@ export default function Screen() {
       return;
     }
     stamps.current = [...recent, now];
-    setIdeas(ideas.map((i) => (i.id === idea.id ? { ...i, vote_count: i.vote_count + 1 } : i)));
-    setMyVotes([...myVotes, idea.id]);
-    setFlashId(idea.id);
-    setNotice("Vote counted for “" + idea.title + "”.");
+    pendingVotes.current.add(idea.id);
+    try {
+      const { data, response } = await api.POST("/ideas/{idea_id}/vote", {
+        params: { path: { idea_id: idea.id } },
+      });
+      const code = response ? response.status : 0;
+      if (data) {
+        setIdeas((prev) =>
+          prev.map((i) => (i.id === idea.id ? { ...i, vote_count: data.voteCount } : i)),
+        );
+        setMyVotes((prev) => (prev.includes(idea.id) ? prev : [...prev, idea.id]));
+        setFlashId(idea.id);
+        setNotice("Vote counted for “" + idea.title + "”.");
+      } else if (code === 409) {
+        alreadyVoted(idea);
+      } else if (code === 401) {
+        clearSessionToken();
+        setViewer("visitor");
+        setPromptId(idea.id);
+        setNotice("");
+      } else if (code === 429) {
+        const until = Date.now() + WINDOW_MS;
+        setClock(Date.now());
+        setLimitedUntil(until);
+      } else if (code === 404) {
+        setNotice("“" + idea.title + "” no longer exists. Refresh the board.");
+      } else {
+        setNotice("Your vote for “" + idea.title + "” could not be sent. Try again.");
+      }
+    } catch {
+      setNotice("Your vote for “" + idea.title + "” could not be sent. Try again.");
+    } finally {
+      pendingVotes.current.delete(idea.id);
+    }
   }
 
   const secondsLeft = Math.max(1, Math.ceil((limitedUntil - clock) / 1000));

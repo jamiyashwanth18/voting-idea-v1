@@ -50,6 +50,16 @@ def limit_posts_by_user(user: Annotated[User, Depends(current_user)]) -> User:
     return user
 
 
+vote_limiter = RateLimiter(POST_ATTEMPTS, POST_WINDOW_SECONDS)
+
+
+def limit_votes_by_user(user: Annotated[User, Depends(current_user)]) -> User:
+    """The signed-in user, once refused if not logged in, then limited per user."""
+    if not vote_limiter.allow(user_key(user)):
+        raise errors.ApiException(errors.RATE_LIMITED)
+    return user
+
+
 @router.post(
     "",
     response_model=IdeaRead,
@@ -71,12 +81,15 @@ def create_idea(
     "/{idea_id}/vote",
     response_model=IdeaRead,
     responses=_declared(
-        errors.NOT_AUTHENTICATED, ideas_service.IDEA_NOT_FOUND, ideas_service.ALREADY_VOTED
+        errors.NOT_AUTHENTICATED,
+        errors.IDEA_NOT_FOUND,
+        errors.ALREADY_VOTED,
+        errors.RATE_LIMITED,
     ),
 )
 def vote(
     idea_id: str,
-    user: Annotated[User, Depends(current_user)],
+    user: Annotated[User, Depends(limit_votes_by_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> IdeaRead:
     """Upvote an idea. One vote per user per idea."""
