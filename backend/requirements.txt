@@ -17,3 +17,8 @@ pytest>=8.3
 # back to show on the development dashboard.
 pytest-cov>=5.0
 ruff>=0.6
+
+# BEGIN QUORQ ARCHITECTURE PACKAGES
+argon2-cffi>=23.1.0
+email-validator>=2.0.0
+# END QUORQ ARCHITECTURE PACKAGES

@@ -20,6 +20,21 @@ export const API_PROJECT_ID: string = import.meta.env.VITE_API_PROJECT_ID ?? "";
 // is no `localStorage`.
 const SESSION_TOKEN_KEY = "session_token";
 
+// Screens and the app shell follow the session through this: a login, a log out and an
+// expired session all change the token, and every listener is told.
+const sessionListeners = new Set<() => void>();
+
+export function subscribeSession(listener: () => void): () => void {
+  sessionListeners.add(listener);
+  return () => {
+    sessionListeners.delete(listener);
+  };
+}
+
+function notifySession(): void {
+  sessionListeners.forEach((listener) => listener());
+}
+
 export function getSessionToken(): string | null {
   if (typeof window === "undefined") return null;
   try {
@@ -36,6 +51,7 @@ export function setSessionToken(token: string): void {
   } catch {
     // Storage unavailable (private mode, quota): the session just won't persist.
   }
+  notifySession();
 }
 
 export function clearSessionToken(): void {
@@ -45,4 +61,5 @@ export function clearSessionToken(): void {
   } catch {
     // Nothing to clear if storage was never reachable.
   }
+  notifySession();
 }
