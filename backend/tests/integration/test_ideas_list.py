@@ -398,3 +398,93 @@ def test_tc064_a_vote_without_logging_in_is_rejected_and_changes_nothing(
         ("Quiet room", 2),
         ("Free fruit Friday", 2),
     ]
+
+
+# US-006: the vote count shown on each idea.
+
+
+def _signup(client: TestClient, name: str) -> dict[str, str]:
+    """Sign up a new account through the API. Returns its Authorization header."""
+    email = f"{name}-{uuid4().hex[:10]}@example.com"
+    pw = secrets.token_urlsafe(16)
+    response = client.post("/auth/signup", json={"email": email, "password": pw})
+    assert response.status_code == 201, response.text
+    tok = response.json()["token"]
+    assert tok
+    return _bearer(tok)
+
+
+def _count_of(client: TestClient, idea_id: str) -> int:
+    """The vote count the board shows to a visitor (no token) for one idea."""
+    response = client.get("/ideas")
+    assert response.status_code == 200, response.text
+    found = [item for item in _items(response.json()) if item["id"] == idea_id]
+    assert len(found) == 1, f"Idea {idea_id} is not listed exactly once"
+    return found[0]["voteCount"]
+
+
+def test_tc040_new_idea_with_no_votes_shows_a_count_of_0_to_a_visitor(
+    client: TestClient,
+) -> None:
+    alice = _signup(client, "alice")
+    created = client.post(
+        "/ideas",
+        json={"title": "Add dark mode", "description": "A dark theme for night time use."},
+        headers=alice,
+    )
+    assert created.status_code in (200, 201), created.text
+    idea_id = created.json()["id"]
+
+    response = client.get("/ideas")  # no Authorization header: a visitor
+
+    assert response.status_code == 200, response.text
+    listed = [item for item in _items(response.json()) if item["id"] == idea_id]
+    assert len(listed) == 1
+    assert listed[0]["title"] == "Add dark mode"
+    assert listed[0]["voteCount"] == 0
+
+
+def test_tc042_zero_vote_idea_stays_at_0_when_another_idea_has_votes(
+    client: TestClient,
+) -> None:
+    alice = _signup(client, "alice")
+    dark = _post_idea(client, alice, "Add dark mode", "A dark theme for night time use.")
+    coffee = _post_idea(client, alice, "Free coffee", "Coffee machine on every floor.")
+    bob = _signup(client, "bob")
+    _vote(client, bob, dark)
+
+    response = client.get("/ideas")
+
+    assert response.status_code == 200, response.text
+    by_id = {item["id"]: item for item in _items(response.json())}
+    assert dark in by_id
+    assert coffee in by_id
+    assert by_id[dark]["voteCount"] == 1
+    assert by_id[coffee]["voteCount"] == 0
+
+
+def test_tc043_count_equals_the_number_of_different_users_who_voted(
+    client: TestClient,
+) -> None:
+    alice = _signup(client, "alice")
+    idea_id = _post_idea(client, alice, "Add dark mode", "A dark theme for night time use.")
+    bob = _signup(client, "bob")
+    _vote(client, bob, idea_id)
+    carol = _signup(client, "carol")
+    _vote(client, carol, idea_id)
+
+    assert _count_of(client, idea_id) == 2
+
+
+def test_tc045_voting_twice_with_the_same_user_counts_once(
+    client: TestClient,
+) -> None:
+    alice = _signup(client, "alice")
+    idea_id = _post_idea(client, alice, "Add dark mode", "A dark theme for night time use.")
+    bob = _signup(client, "bob")
+    _vote(client, bob, idea_id)
+
+    second = client.post(f"/ideas/{idea_id}/vote", headers=bob)
+
+    assert second.status_code == 409, second.text
+    assert _count_of(client, idea_id) == 1

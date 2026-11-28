@@ -95,6 +95,34 @@ function titles() {
   return screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
 }
 
+describe("Board vote count", () => {
+  it("[AC-015] shows 0 on an idea that has no votes", async () => {
+    get.mockResolvedValue({ data: { items: [idea(1, 0)], nextCursor: null } });
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    const count = screen.getByLabelText("0 votes");
+    expect(count).toHaveTextContent(/^0$/);
+    expect(screen.getByText("Idea title 1").closest("li")).toContainElement(count);
+  });
+
+  it("[AC-016] shows on each idea the count the API gives for it", async () => {
+    get.mockResolvedValue({
+      data: { items: [idea(1, 1), idea(2, 7), idea(3, 0)], nextCursor: null },
+    });
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    const countOf = (n: number) =>
+      screen
+        .getByText("Idea title " + n)
+        .closest("li")!
+        .querySelector(".ib-count")!.textContent;
+    expect(countOf(1)).toBe("1");
+    expect(countOf(2)).toBe("7");
+    expect(countOf(3)).toBe("0");
+    expect(screen.getByLabelText("1 vote")).toBeInTheDocument();
+  });
+});
+
 describe("Board ranking", () => {
   it("[AC-012] shows ideas from the highest vote count to the lowest, with each count", async () => {
     get.mockResolvedValue({
@@ -182,8 +210,13 @@ describe("Board log out", () => {
     renderScreen();
     fireEvent.click(screen.getByRole("button", { name: "Log out" }));
     await screen.findByText(/You are logged out/);
-    fireEvent.click((await screen.findAllByRole("button", { name: /^Upvote / }))[0]);
-    expect(await screen.findByRole("group", { name: "Log in to vote" })).toBeInTheDocument();
+    await screen.findAllByRole("button", { name: /^Upvote / });
+    // The board reloads in the background after the log out and redraws its cards,
+    // so click a fresh button each time until the prompt shows.
+    await waitFor(() => {
+      fireEvent.click(screen.getAllByRole("button", { name: /^Upvote / })[0]);
+      expect(screen.getByRole("group", { name: "Log in to vote" })).toBeInTheDocument();
+    });
   });
 
   it("[AC-009] asks to log in when the session ended elsewhere before a vote", async () => {

@@ -203,3 +203,60 @@ def test_ac010_a_bad_token_reads_the_board_as_a_visitor(
 
     assert response.status_code == 200
     assert response.json()["items"][0]["hasVoted"] is None
+
+
+def _voter(db_session: Session) -> str:
+    email = f"voter-{uuid4().hex[:10]}@example.com"
+    pw = secrets.token_urlsafe(16)
+    ensure_user(db_session, email=email, password=pw, role=USER_ROLE)
+    user = find_user(db_session, email)
+    assert user is not None
+    return user_key(user)
+
+
+def test_ac015_an_idea_with_no_votes_shows_a_count_of_zero(
+    client: TestClient, db_session: Session
+) -> None:
+    posted = ideas_service.create_idea(
+        db_session, author_id=_author(db_session), title="Quiet", description="No votes yet"
+    )
+
+    items = client.get("/ideas").json()["items"]
+
+    assert [i["id"] for i in items] == [posted.id]
+    assert items[0]["voteCount"] == 0
+
+
+def test_ac016_the_count_equals_the_number_of_distinct_users_who_voted(
+    client: TestClient, db_session: Session
+) -> None:
+    idea = ideas_service.create_idea(
+        db_session, author_id=_author(db_session), title="Popular", description="Many votes"
+    )
+    other = ideas_service.create_idea(
+        db_session, author_id=_author(db_session), title="Other", description="One vote"
+    )
+    voters = [_voter(db_session) for _ in range(3)]
+    for voter in voters:
+        ideas_service.vote_for_idea(db_session, user_id=voter, idea_id=idea.id)
+    ideas_service.vote_for_idea(db_session, user_id=voters[0], idea_id=other.id)
+
+    counts = {i["id"]: i["voteCount"] for i in client.get("/ideas").json()["items"]}
+
+    assert counts == {idea.id: 3, other.id: 1}
+
+
+def test_ac016_a_repeated_vote_by_the_same_user_is_not_counted_twice(
+    client: TestClient, db_session: Session
+) -> None:
+    idea = ideas_service.create_idea(
+        db_session, author_id=_author(db_session), title="Once", description="One voter"
+    )
+    voter = _voter(db_session)
+    ideas_service.vote_for_idea(db_session, user_id=voter, idea_id=idea.id)
+
+    with pytest.raises(errors.ApiException):
+        ideas_service.vote_for_idea(db_session, user_id=voter, idea_id=idea.id)
+
+    items = client.get("/ideas").json()["items"]
+    assert items[0]["voteCount"] == 1
