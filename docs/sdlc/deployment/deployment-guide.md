@@ -7,7 +7,11 @@ Pushes to `main` run `.github/workflows/deploy.yml`, which builds the API image 
 <!-- sdlc:auto:end how-it-deploys -->
 
 <!-- sdlc:auto:start environments -->
-_No environments recorded._
+| Name | Service | Runtime | Scaling | Environment |
+|---|---|---|---|---|
+| web-frontend | Amazon S3 (private bucket) behind CloudFront | Static build of the React 19 SPA, VITE_API_BASE_URL set at build | CDN-managed, no servers | dev |
+| api-service | AWS App Runner (container) on its own host and domain, separate from the SPA origin | Python container running FastAPI 0.115 under uvicorn | App Runner auto-scaling, 1 to 2 instances for MVP | dev |
+| postgres-db | Amazon RDS for PostgreSQL 16 | db.t4g.micro or similar, single-AZ for dev, encrypted storage | Vertical resize, no read replicas for MVP | dev |
 <!-- sdlc:auto:end environments -->
 
 <!-- sdlc:auto:start live -->
@@ -15,5 +19,12 @@ _Not deployed yet._
 <!-- sdlc:auto:end live -->
 
 <!-- sdlc:auto:start topology -->
-_No deployment topology recorded._
+```mermaid
+graph LR
+  n_web_frontend["web-frontend<br/>Amazon S3 (private bucket) behind CloudFront"]
+  n_api_service["api-service<br/>AWS App Runner (container) on its own host and domain, separate from the SPA origin"]
+  n_postgres_db["postgres-db<br/>Amazon RDS for PostgreSQL 16"]
+  n_web_frontend -->|"HTTPS (cross-origin, Bearer token, CORS)"| n_api_service
+  n_api_service -->|"PostgreSQL over TLS (private network)"| n_postgres_db
+```
 <!-- sdlc:auto:end topology -->

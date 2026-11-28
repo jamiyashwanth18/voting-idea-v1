@@ -2,6 +2,254 @@
 openapi: 3.1.0
 info:
   title: Voting idea V1
-  version: architecture-v0
+  version: architecture-v1
   description: Designed API from the approved architecture (not extracted from code).
-paths: {}
+paths:
+  /auth/login:
+    post:
+      summary: Log in with email and password. Rate limited by client IP. Wrong password
+        and unknown email return the same generic erro
+      description: Log in with email and password. Rate limited by client IP. Wrong
+        password and unknown email return the same generic error.
+      operationId: post_auth_login
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ email: string, password: string }'
+      responses:
+        '200':
+          description: '200 { token, token_type: ''bearer'', expires_at, user: { id,
+            email } } | 401 generic invalid email or password | 429 try again later'
+  /auth/logout:
+    post:
+      summary: Revoke the current session on the server.
+      description: Revoke the current session on the server.
+      operationId: post_auth_logout
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'No body. Authorization: Bearer <token>'
+      responses:
+        '200':
+          description: 204 | 401
+      security:
+      - bearerAuth: []
+  /auth/me:
+    get:
+      summary: Return the current user, used by the SPA to show logged-in state and
+        detect expiry.
+      description: Return the current user, used by the SPA to show logged-in state
+        and detect expiry.
+      operationId: get_auth_me
+      parameters: []
+      responses:
+        '200':
+          description: 200 { id, email } | 401
+      security:
+      - bearerAuth: []
+  /auth/signup:
+    post:
+      summary: Create an account and log in. Rate limited by client IP. Email is case-insensitively
+        unique. No email verification.
+      description: Create an account and log in. Rate limited by client IP. Email
+        is case-insensitively unique. No email verification.
+      operationId: post_auth_signup
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ email: string (valid format), password: string (minimum
+                length from config, default 8) }'
+      responses:
+        '200':
+          description: '201 { token: string, token_type: ''bearer'', expires_at, user:
+            { id, email } } | 409 email already in use | 422 field errors | 429 try
+            again later'
+  /health:
+    get:
+      summary: Liveness and database check for the deploy.
+      description: Liveness and database check for the deploy.
+      operationId: get_health
+      parameters: []
+      responses:
+        '200':
+          description: '200 { status: ''ok'' }'
+  /ideas:
+    get:
+      summary: 'Public ranked list: vote_count desc, created_at desc, id desc. Paginated.
+        When a valid Bearer token is present, each ite'
+      description: 'Public ranked list: vote_count desc, created_at desc, id desc.
+        Paginated. When a valid Bearer token is present, each item includes has_voted.
+        Never includes author emails.'
+      operationId: get_ideas
+      parameters: []
+      responses:
+        '200':
+          description: '200 { items: [{ id, title, description, vote_count, created_at,
+            has_voted }], page, page_size, total }'
+      security:
+      - bearerAuth: []
+    post:
+      summary: 'Post an idea attributed to the session''s user. Server-side limits:
+        title 1-100, description 1-500. Rate limited per user'
+      description: 'Post an idea attributed to the session''s user. Server-side limits:
+        title 1-100, description 1-500. Rate limited per user.'
+      operationId: post_ideas
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ title: string, description: string }'
+      responses:
+        '200':
+          description: '201 { id, title, description, vote_count: 0, created_at, has_voted:
+            false } | 401 | 422 field errors | 429 try again later'
+      security:
+      - bearerAuth: []
+  /ideas/{idea_id}/vote:
+    post:
+      summary: Upvote an idea (own ideas allowed). One vote per user per idea, enforced
+        by the DB. Rate limited per user.
+      description: Upvote an idea (own ideas allowed). One vote per user per idea,
+        enforced by the DB. Rate limited per user.
+      operationId: post_ideas_idea_id_vote
+      parameters:
+      - name: idea_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'No body. Authorization: Bearer <token>'
+      responses:
+        '200':
+          description: '201 { idea_id, vote_count, has_voted: true } | 409 { detail:
+            ''already voted'', vote_count } | 401 | 404 | 429'
+      security:
+      - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    users:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        password_hash:
+          type: string
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - email
+      - password_hash
+      - is_active
+      - created_at
+    sessions:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        token_hash:
+          type: string
+        user_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - token_hash
+      - user_id
+      - created_at
+      - expires_at
+    ideas:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+        vote_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - author_id
+      - title
+      - description
+      - vote_count
+      - created_at
+    votes:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        idea_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - user_id
+      - idea_id
+      - created_at
+    rate_limit_counters:
+      type: object
+      properties:
+        key:
+          type: string
+        window_start:
+          type: string
+          format: date-time
+        count:
+          type: integer
+      required:
+      - key
+      - window_start
+      - count
