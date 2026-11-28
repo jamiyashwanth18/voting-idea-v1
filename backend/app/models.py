@@ -1,6 +1,6 @@
 """SQLAlchemy models: one class per entity in the approved data model."""
 
-from sqlalchemy import String
+from sqlalchemy import Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -13,3 +13,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(50), nullable=False)
+
+
+# One account per email, whatever its letter case.
+Index("ix_users_email_lower", func.lower(User.email), unique=True)

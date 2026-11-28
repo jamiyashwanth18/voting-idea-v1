@@ -173,7 +173,13 @@ export default function Screen() {
   return (
     <div
       className="vi-root min-h-screen w-full"
-      style={{ backgroundColor: bg, color: fg, fontFamily: brand.fontBody, fontSize: 17, lineHeight: 1.5 }}
+      style={{
+        backgroundColor: bg,
+        color: fg,
+        fontFamily: brand.fontBody,
+        fontSize: 17,
+        lineHeight: 1.5,
+      }}
     >
       <style>{css}</style>
 
@@ -184,12 +190,31 @@ export default function Screen() {
             type="button"
             onClick={() => navigate("board")}
             className="vi-link vi-ctl inline-flex items-center gap-3"
-            style={{ fontFamily: brand.fontHeading, fontSize: 21, fontWeight: 700, color: fg, minHeight: 44 }}
+            style={{
+              fontFamily: brand.fontHeading,
+              fontSize: 21,
+              fontWeight: 700,
+              color: fg,
+              minHeight: 44,
+            }}
             aria-label="Voting idea V1, go to the idea board"
           >
-            <span aria-hidden="true" className="inline-flex items-end gap-[6px]" style={{ height: 24 }}>
+            <span
+              aria-hidden="true"
+              className="inline-flex items-end gap-[6px]"
+              style={{ height: 24 }}
+            >
               {[0, 1, 2, 3].map((i) => (
-                <span key={i} style={{ width: 4, height: 24, borderRadius: 999, backgroundColor: accent, display: "block" }} />
+                <span
+                  key={i}
+                  style={{
+                    width: 4,
+                    height: 24,
+                    borderRadius: 999,
+                    backgroundColor: accent,
+                    display: "block",
+                  }}
+                />
               ))}
             </span>
             Voting idea V1
@@ -207,7 +232,15 @@ export default function Screen() {
               type="button"
               onClick={() => navigate("sign-up")}
               className="vi-pill vi-ctl"
-              style={{ fontSize: 16, fontWeight: 600, border: "1px solid " + fg, borderRadius: 999, padding: "0 18px", minHeight: 44, color: fg }}
+              style={{
+                fontSize: 16,
+                fontWeight: 600,
+                border: "1px solid " + fg,
+                borderRadius: 999,
+                padding: "0 18px",
+                minHeight: 44,
+                color: fg,
+              }}
             >
               Sign up
             </button>
@@ -217,8 +250,15 @@ export default function Screen() {
 
       {/* Hero band */}
       <section style={{ borderBottom: "1px solid " + hairline }}>
-        <div className="mx-auto w-full max-w-[640px] px-4" style={{ paddingTop: 28, paddingBottom: 28 }}>
-          <div className="relative mb-6 inline-flex items-end gap-3" aria-hidden="true" style={{ height: 44 }}>
+        <div
+          className="mx-auto w-full max-w-[640px] px-4"
+          style={{ paddingTop: 28, paddingBottom: 28 }}
+        >
+          <div
+            className="relative mb-6 inline-flex items-end gap-3"
+            aria-hidden="true"
+            style={{ height: 44 }}
+          >
             {[0, 1, 2, 3].map((i) => (
               <span
                 key={i}
@@ -250,7 +290,14 @@ export default function Screen() {
           <h1
             ref={headingRef}
             tabIndex={-1}
-            style={{ fontFamily: brand.fontHeading, fontSize: 63, lineHeight: 1, fontWeight: 800, color: fg, letterSpacing: "-0.02em" }}
+            style={{
+              fontFamily: brand.fontHeading,
+              fontSize: 63,
+              lineHeight: 1,
+              fontWeight: 800,
+              color: fg,
+              letterSpacing: "-0.02em",
+            }}
           >
             {status === "success" ? "You're in." : "Log in."}
           </h1>
@@ -262,32 +309,58 @@ export default function Screen() {
         </div>
       </section>
 
-      <main className="mx-auto w-full max-w-[640px] px-4" style={{ paddingTop: 28, paddingBottom: 28 }}>
+      <main
+        className="mx-auto w-full max-w-[640px] px-4"
+        style={{ paddingTop: 28, paddingBottom: 28 }}
+      >
         {/* Pending vote prompt (US-012) */}
         {pending && status !== "success" && (
           <section
             aria-labelledby="pending-title"
             className="vi-rise"
-            style={{ border: "1px solid " + accent, borderRadius: 28, padding: 24, marginBottom: 24 }}
+            style={{
+              border: "1px solid " + accent,
+              borderRadius: 28,
+              padding: 24,
+              marginBottom: 24,
+            }}
           >
             <div className="flex items-start gap-3">
               <span aria-hidden="true" style={{ color: accent, marginTop: 2, flexShrink: 0 }}>
                 <Icons.AlertCircle className="h-5 w-5" />
               </span>
               <div className="min-w-0 flex-1">
-                <h2 id="pending-title" style={{ fontFamily: brand.fontHeading, fontSize: 21, fontWeight: 700, lineHeight: 1.2 }}>
+                <h2
+                  id="pending-title"
+                  style={{
+                    fontFamily: brand.fontHeading,
+                    fontSize: 21,
+                    fontWeight: 700,
+                    lineHeight: 1.2,
+                  }}
+                >
                   Log in to count your vote
                 </h2>
                 <p style={{ fontSize: 16, marginTop: 6, color: soft }}>
-                  You tried to upvote this idea. No vote was recorded yet. Log in and you'll land back on the board, ready to vote.
+                  You tried to upvote this idea. No vote was recorded yet. Log in and you'll land
+                  back on the board, ready to vote.
                 </p>
                 <div
                   className="flex items-center justify-between gap-3"
-                  style={{ border: "1px solid " + hairline, borderRadius: 18, padding: "12px 16px", marginTop: 16 }}
+                  style={{
+                    border: "1px solid " + hairline,
+                    borderRadius: 18,
+                    padding: "12px 16px",
+                    marginTop: 16,
+                  }}
                 >
                   <div className="min-w-0">
-                    <p style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.3 }}>{PENDING_IDEA.title}</p>
-                    <p style={{ fontSize: 13, color: soft, marginTop: 6 }}>Posted {PENDING_IDEA.posted}</p>
+                    <p style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.3 }}>
+                      {PENDING_IDEA.title}
+                    </p>
+                    <p style={{ fontSize: 13, color: soft, marginTop: 6 }}>
+                      Posted {PENDING_IDEA.posted}
+                    </p>
                   </div>
                   <p
                     style={{
@@ -327,12 +400,22 @@ export default function Screen() {
                 <Icons.CheckCircle className="h-5 w-5" />
               </span>
               <div>
-                <h2 id="success-title" style={{ fontFamily: brand.fontHeading, fontSize: 21, fontWeight: 700, lineHeight: 1.2 }}>
+                <h2
+                  id="success-title"
+                  style={{
+                    fontFamily: brand.fontHeading,
+                    fontSize: 21,
+                    fontWeight: 700,
+                    lineHeight: 1.2,
+                  }}
+                >
                   Logged in as {email.trim()}
                 </h2>
                 <p style={{ fontSize: 17, marginTop: 6, color: soft }}>
                   {pendingAtLogin
-                    ? "Back on the board you can upvote “" + PENDING_IDEA.title + "”. One vote per idea, and it's permanent."
+                    ? "Back on the board you can upvote “" +
+                      PENDING_IDEA.title +
+                      "”. One vote per idea, and it's permanent."
                     : "Head back to the board to vote, or post an idea of your own."}
                 </p>
               </div>
@@ -342,7 +425,15 @@ export default function Screen() {
                 type="button"
                 onClick={() => navigate("board")}
                 className="vi-primary vi-ctl inline-flex items-center justify-center gap-3"
-                style={{ backgroundColor: fg, color: bg, fontSize: 16, fontWeight: 600, borderRadius: 999, padding: "0 28px", minHeight: 52 }}
+                style={{
+                  backgroundColor: fg,
+                  color: bg,
+                  fontSize: 16,
+                  fontWeight: 600,
+                  borderRadius: 999,
+                  padding: "0 28px",
+                  minHeight: 52,
+                }}
               >
                 Back to the board
                 <Icons.ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -351,7 +442,15 @@ export default function Screen() {
                 type="button"
                 onClick={() => navigate("post-idea")}
                 className="vi-pill vi-ctl inline-flex items-center justify-center"
-                style={{ border: "1px solid " + fg, color: fg, fontSize: 16, fontWeight: 600, borderRadius: 999, padding: "0 28px", minHeight: 52 }}
+                style={{
+                  border: "1px solid " + fg,
+                  color: fg,
+                  fontSize: 16,
+                  fontWeight: 600,
+                  borderRadius: 999,
+                  padding: "0 28px",
+                  minHeight: 52,
+                }}
               >
                 Post an idea
               </button>
@@ -363,7 +462,15 @@ export default function Screen() {
             className="vi-rise"
             style={{ border: "1px solid " + fg, borderRadius: 28, padding: 28 }}
           >
-            <h2 id="form-title" style={{ fontFamily: brand.fontHeading, fontSize: 21, fontWeight: 700, lineHeight: 1.2 }}>
+            <h2
+              id="form-title"
+              style={{
+                fontFamily: brand.fontHeading,
+                fontSize: 21,
+                fontWeight: 700,
+                lineHeight: 1.2,
+              }}
+            >
               Email and password
             </h2>
 
@@ -371,17 +478,26 @@ export default function Screen() {
               <div
                 role="alert"
                 className="flex items-start gap-3"
-                style={{ border: "1px solid " + accent, borderRadius: 18, padding: "12px 16px", marginTop: 16 }}
+                style={{
+                  border: "1px solid " + accent,
+                  borderRadius: 18,
+                  padding: "12px 16px",
+                  marginTop: 16,
+                }}
               >
                 <span aria-hidden="true" style={{ color: accent, marginTop: 2, flexShrink: 0 }}>
                   <Icons.Clock className="h-5 w-5" />
                 </span>
                 <div>
-                  <p style={{ fontSize: 16, fontWeight: 600 }}>Too many log-in attempts. Take a short break.</p>
+                  <p style={{ fontSize: 16, fontWeight: 600 }}>
+                    Too many log-in attempts. Take a short break.
+                  </p>
                   <p style={{ fontSize: 15, color: soft, marginTop: 6 }}>
                     You can try again in{" "}
-                    <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700 }}>{formatClock(lockRemaining)}</span>. Your email is
-                    still filled in below.
+                    <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700 }}>
+                      {formatClock(lockRemaining)}
+                    </span>
+                    . Your email is still filled in below.
                   </p>
                 </div>
               </div>
@@ -393,7 +509,12 @@ export default function Screen() {
                 tabIndex={-1}
                 role="alert"
                 className="vi-rise flex items-start gap-3"
-                style={{ border: "1px solid " + accent, borderRadius: 18, padding: "12px 16px", marginTop: 16 }}
+                style={{
+                  border: "1px solid " + accent,
+                  borderRadius: 18,
+                  padding: "12px 16px",
+                  marginTop: 16,
+                }}
               >
                 <span aria-hidden="true" style={{ color: accent, marginTop: 2, flexShrink: 0 }}>
                   <Icons.AlertCircle className="h-5 w-5" />
@@ -402,14 +523,20 @@ export default function Screen() {
                   <p style={{ fontSize: 16, fontWeight: 600 }}>{formError}</p>
                   {attemptsLeft <= 2 && (
                     <p style={{ fontSize: 13, color: soft, marginTop: 6 }}>
-                      {attemptsLeft} {attemptsLeft === 1 ? "try" : "tries"} left before a short pause.
+                      {attemptsLeft} {attemptsLeft === 1 ? "try" : "tries"} left before a short
+                      pause.
                     </p>
                   )}
                 </div>
               </div>
             )}
 
-            <form onSubmit={handleSubmit} noValidate aria-busy={submitting} style={{ marginTop: 24 }}>
+            <form
+              onSubmit={handleSubmit}
+              noValidate
+              aria-busy={submitting}
+              style={{ marginTop: 24 }}
+            >
               <div className="flex flex-col" style={{ gap: 6 }}>
                 <label htmlFor="login-email" style={labelStyle}>
                   Email address
@@ -429,7 +556,11 @@ export default function Screen() {
                   style={{ ...inputBase, borderColor: fieldErrors.email ? accent : line }}
                 />
                 {fieldErrors.email && (
-                  <p id="login-email-err" className="flex items-start gap-2" style={{ fontSize: 15, color: accent, fontWeight: 600 }}>
+                  <p
+                    id="login-email-err"
+                    className="flex items-start gap-2"
+                    style={{ fontSize: 15, color: accent, fontWeight: 600 }}
+                  >
                     <Icons.AlertCircle className="mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
                     {fieldErrors.email}
                   </p>
@@ -446,7 +577,14 @@ export default function Screen() {
                     onClick={() => setShowPw((v) => !v)}
                     aria-pressed={showPw}
                     className="vi-link vi-ctl"
-                    style={{ fontSize: 13, textDecoration: "underline", textUnderlineOffset: 4, color: fg, minHeight: 44, padding: "0 6px" }}
+                    style={{
+                      fontSize: 13,
+                      textDecoration: "underline",
+                      textUnderlineOffset: 4,
+                      color: fg,
+                      minHeight: 44,
+                      padding: "0 6px",
+                    }}
                   >
                     {showPw ? "Hide password" : "Show password"}
                   </button>
@@ -460,12 +598,22 @@ export default function Screen() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   aria-invalid={fieldErrors.password ? "true" : undefined}
-                  aria-describedby={"login-password-hint" + (fieldErrors.password ? " login-password-err" : "")}
+                  aria-describedby={
+                    "login-password-hint" + (fieldErrors.password ? " login-password-err" : "")
+                  }
                   className="vi-input vi-ctl"
-                  style={{ ...inputBase, borderColor: fieldErrors.password ? accent : line, marginTop: -6 }}
+                  style={{
+                    ...inputBase,
+                    borderColor: fieldErrors.password ? accent : line,
+                    marginTop: -6,
+                  }}
                 />
                 {fieldErrors.password && (
-                  <p id="login-password-err" className="flex items-start gap-2" style={{ fontSize: 15, color: accent, fontWeight: 600 }}>
+                  <p
+                    id="login-password-err"
+                    className="flex items-start gap-2"
+                    style={{ fontSize: 15, color: accent, fontWeight: 600 }}
+                  >
                     <Icons.AlertCircle className="mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
                     {fieldErrors.password}
                   </p>
@@ -496,7 +644,10 @@ export default function Screen() {
                   "Checking your details…"
                 ) : locked ? (
                   <>
-                    Try again in <span style={{ fontVariantNumeric: "tabular-nums" }}>{formatClock(lockRemaining)}</span>
+                    Try again in{" "}
+                    <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                      {formatClock(lockRemaining)}
+                    </span>
                   </>
                 ) : (
                   <>
@@ -512,38 +663,80 @@ export default function Screen() {
 
       {/* Footer */}
       <footer style={{ borderTop: "1px solid " + hairline }}>
-        <div className="mx-auto w-full max-w-[640px] px-4" style={{ paddingTop: 28, paddingBottom: 28 }}>
+        <div
+          className="mx-auto w-full max-w-[640px] px-4"
+          style={{ paddingTop: 28, paddingBottom: 28 }}
+        >
           <div className="grid gap-6 sm:grid-cols-2">
             <div>
-              <h2 style={{ fontFamily: brand.fontHeading, fontSize: 21, fontWeight: 700, lineHeight: 1.2 }}>New here?</h2>
+              <h2
+                style={{
+                  fontFamily: brand.fontHeading,
+                  fontSize: 21,
+                  fontWeight: 700,
+                  lineHeight: 1.2,
+                }}
+              >
+                New here?
+              </h2>
               <ul className="mt-3 flex flex-col">
                 <li>
-                  <button type="button" onClick={() => navigate("sign-up")} className="vi-link vi-ctl" style={linkBtn}>
+                  <button
+                    type="button"
+                    onClick={() => navigate("sign-up")}
+                    className="vi-link vi-ctl"
+                    style={linkBtn}
+                  >
                     Create an account
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={() => navigate("board")} className="vi-link vi-ctl" style={linkBtn}>
+                  <button
+                    type="button"
+                    onClick={() => navigate("board")}
+                    className="vi-link vi-ctl"
+                    style={linkBtn}
+                  >
                     Browse the board without one
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={() => navigate("how-it-works")} className="vi-link vi-ctl" style={linkBtn}>
+                  <button
+                    type="button"
+                    onClick={() => navigate("how-it-works")}
+                    className="vi-link vi-ctl"
+                    style={linkBtn}
+                  >
                     How it works
                   </button>
                 </li>
               </ul>
             </div>
             <div>
-              <h2 style={{ fontFamily: brand.fontHeading, fontSize: 21, fontWeight: 700, lineHeight: 1.2 }}>Good to know</h2>
+              <h2
+                style={{
+                  fontFamily: brand.fontHeading,
+                  fontSize: 21,
+                  fontWeight: 700,
+                  lineHeight: 1.2,
+                }}
+              >
+                Good to know
+              </h2>
               <ul className="mt-3 flex flex-col gap-3" style={{ fontSize: 15, color: soft }}>
-                <li>There is no password reset in this version, so keep your password somewhere safe.</li>
-                <li>Sessions expire. If yours has, you'll log in again before posting or voting.</li>
+                <li>
+                  There is no password reset in this version, so keep your password somewhere safe.
+                </li>
+                <li>
+                  Sessions expire. If yours has, you'll log in again before posting or voting.
+                </li>
                 <li>Other members' email addresses are never shown anywhere on the board.</li>
               </ul>
             </div>
           </div>
-          <p style={{ fontSize: 13, color: soft, marginTop: 28 }}>Voting idea V1 · Log-in attempts are rate limited to keep the board fair.</p>
+          <p style={{ fontSize: 13, color: soft, marginTop: 28 }}>
+            Voting idea V1 · Log-in attempts are rate limited to keep the board fair.
+          </p>
         </div>
       </footer>
     </div>

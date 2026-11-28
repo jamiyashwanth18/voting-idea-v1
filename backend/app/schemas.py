@@ -5,6 +5,8 @@ generated route returns until it has been implemented. Every model is an ApiMode
 so its JSON uses camelCase names (app/api_model.py).
 """
 
+from pydantic import Field
+
 from app.api_model import ApiModel
 
 
@@ -21,6 +23,25 @@ class StubResponse(ApiModel):
     detail: str = "Scaffolded from the approved API spec; no behaviour yet."
 
 
+class SignupRequest(ApiModel):
+    email: str = Field(
+        min_length=3,
+        max_length=255,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+        description="Email address; unique regardless of letter case.",
+    )
+    password: str = Field(
+        min_length=8,
+        max_length=72,
+        description="Plain password, 8 to 72 characters. Stored only as a hash.",
+    )
+
+
+class ErrorResponse(ApiModel):
+    code: str
+    message: str
+
+
 class UserCreate(ApiModel):
     email: str
     role: str
@@ -30,3 +51,8 @@ class UserRead(ApiModel):
     id: str
     email: str
     role: str
+
+
+class SignupResponse(ApiModel):
+    token: str
+    user: UserRead

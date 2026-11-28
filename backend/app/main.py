@@ -11,12 +11,16 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import inspect
 
-from app import auth
+from app import auth, errors
 from app.database import DATABASE_URL, engine
+from app.routers import auth as auth_routes
 from app.seed import seed_from_env
 
 _ALEMBIC_INI = Path(__file__).resolve().parent.parent / "alembic.ini"
@@ -63,7 +67,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="Voting idea V1",
-    description="Build a small Idea Voting Board with sign up. \n\nFeatures \n1. Sign up with email and password. Log in and log out. \n2. Post an idea (title, short description). Logged-in users only. \n3. List ideas by votes, highest first. Anyone can view. \n4. Upvote an idea. One vote per user per idea.",
+    description="Build a small Idea Voting Board with sign up. \n\nFeatures \n1. Sign up with email and password. Log in and log out. \n2. Post an idea (title, short description). Logged-in users only. \n3. List ideas by votes, highest first. Anyone can view. \n4. Upvote an idea. One vote per user per idea.",  # noqa: E501
     version="0.1.0",
     lifespan=lifespan,
 )
@@ -82,6 +86,35 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(auth.router)
+app.include_router(auth_routes.router)
+
+
+@app.exception_handler(errors.ApiException)
+async def api_exception_handler(request: Request, exc: errors.ApiException) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.error.status,
+        content={"code": exc.error.code, "message": exc.message},
+    )
+
+
+_FIELD_HINTS = {
+    "email": "Enter a valid email address.",
+    "password": "Enter a password of at least 8 characters.",
+}
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Sign-up input failures say which field to correct; other routes keep FastAPI's body."""
+    if request.url.path != "/auth/signup":
+        return JSONResponse(status_code=422, content={"detail": jsonable_encoder(exc.errors())})
+    fields = {str(e["loc"][-1]) for e in exc.errors() if e["loc"][-1] in _FIELD_HINTS}
+    hints = [hint for field, hint in _FIELD_HINTS.items() if field in fields]
+    message = " ".join(hints) or errors.SIGNUP_INVALID.message
+    return JSONResponse(
+        status_code=errors.SIGNUP_INVALID.status,
+        content={"code": errors.SIGNUP_INVALID.code, "message": message},
+    )
 
 
 @app.get("/health")

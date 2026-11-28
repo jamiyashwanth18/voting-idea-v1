@@ -20,7 +20,8 @@ import bcrypt
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api_model import ApiModel
@@ -70,14 +71,20 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
+class EmailInUse(Exception):
+    """An account already exists for this email, in any letter case."""
+
+
 def find_user(session: Session, email: str) -> User | None:
-    return session.scalars(select(User).where(User.email == email)).first()
+    """The user with this email, whatever the letter case of either."""
+    return session.scalars(select(User).where(func.lower(User.email) == email.lower())).first()
 
 
-def ensure_user(session: Session, *, email: str, password: str, role: str) -> bool:
-    """Create the user unless one with this email exists. True when it was created."""
-    if find_user(session, email) is not None:
-        return False
+def user_key(user: User) -> str:
+    return str(getattr(user, _KEY))
+
+
+def _add_user(session: Session, *, email: str, password: str, role: str) -> User:
     values: dict[str, Any] = {
         "email": email,
         "password_hash": hash_password(password),
@@ -85,9 +92,37 @@ def ensure_user(session: Session, *, email: str, password: str, role: str) -> bo
     }
     if _KEY_COLUMN.type.python_type is str:
         values[_KEY] = str(uuid4())
-    session.add(User(**values))
+    user = User(**values)
+    session.add(user)
     session.flush()
+    return user
+
+
+def ensure_user(session: Session, *, email: str, password: str, role: str) -> bool:
+    """Create the user unless one with this email exists. True when it was created."""
+    if find_user(session, email) is not None:
+        return False
+    _add_user(session, email=email, password=password, role=role)
     return True
+
+
+def signup_user(session: Session, *, email: str, password: str) -> User:
+    """Create a normal user with a lower-cased email and a hashed password.
+
+    No email verification: the account is usable at once. Raises EmailInUse when the email
+    is taken in any letter case, also when a concurrent sign-up wins the race (the unique
+    index on lower(email) refuses the second row).
+    """
+    normalized = email.strip().lower()
+    if find_user(session, normalized) is not None:
+        raise EmailInUse
+    try:
+        with session.begin_nested():
+            user = _add_user(session, email=normalized, password=password, role=USER_ROLE)
+    except IntegrityError:
+        raise EmailInUse from None
+    session.commit()
+    return user
 
 
 def issue_token(user: User) -> str:
