@@ -30,7 +30,9 @@ from app.models import User, UserSession
 
 ADMIN_ROLE = "admin"
 USER_ROLE = "user"
-TOKEN_LIFETIME = timedelta(hours=12)
+# Maximum session lifetime: 12 hours unless SESSION_LIFETIME_SECONDS sets another value
+# (a test setup sets it to a few seconds to see a session expire).
+TOKEN_LIFETIME = timedelta(seconds=float(os.getenv("SESSION_LIFETIME_SECONDS") or 12 * 3600))
 
 _ALGORITHM = "HS256"
 _SECRET = os.getenv("JWT_SECRET_KEY") or secrets.token_urlsafe(32)

@@ -2,14 +2,17 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import Field
 from sqlalchemy.orm import Session
 
 from app import errors, ideas_service
-from app.auth import current_session
+from app.api_model import ApiModel
+from app.auth import current_session, current_user, user_key
 from app.database import get_db
-from app.schemas import ErrorResponse, IdeaPage
+from app.models import User
+from app.schemas import ErrorResponse, IdeaPage, IdeaRead
 
 router = APIRouter(prefix="/ideas", tags=["Ideas"])
 
@@ -34,6 +37,46 @@ def _signed_in_user_id(credentials: HTTPAuthorizationCredentials | None, db: Ses
 
 def _declared(*declared: errors.ApiError) -> dict[int | str, dict[str, Any]]:
     return {e.status: {"model": ErrorResponse, "description": e.message} for e in declared}
+
+
+class IdeaCreate(ApiModel):
+    title: str = Field(min_length=1, max_length=100, description="Title of the idea.")
+    description: str = Field(
+        min_length=1, max_length=500, description="Short description of the idea."
+    )
+
+
+@router.post(
+    "",
+    response_model=IdeaRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=_declared(errors.NOT_AUTHENTICATED),
+)
+def create_idea(
+    body: IdeaCreate,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> IdeaRead:
+    """Post an idea. Logged-in users only."""
+    return ideas_service.create_idea(
+        db, author_id=user_key(user), title=body.title.strip(), description=body.description.strip()
+    )
+
+
+@router.post(
+    "/{idea_id}/vote",
+    response_model=IdeaRead,
+    responses=_declared(
+        errors.NOT_AUTHENTICATED, ideas_service.IDEA_NOT_FOUND, ideas_service.ALREADY_VOTED
+    ),
+)
+def vote(
+    idea_id: str,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> IdeaRead:
+    """Upvote an idea. One vote per user per idea."""
+    return ideas_service.vote_for_idea(db, user_id=user_key(user), idea_id=idea_id)
 
 
 @router.get(

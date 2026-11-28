@@ -8,14 +8,71 @@ to the next, and a page costs the same however many ideas there are.
 import base64
 import binascii
 import json
-from datetime import datetime
+from datetime import UTC, datetime
+from http import HTTPStatus
+from uuid import uuid4
 
 from sqlalchemy import and_, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import errors
 from app.models import Idea, Vote
 from app.schemas import IdeaPage, IdeaRead
+
+IDEA_NOT_FOUND = errors.ApiError(
+    HTTPStatus.NOT_FOUND, "IDEA_NOT_FOUND", "This idea does not exist."
+)
+ALREADY_VOTED = errors.ApiError(
+    HTTPStatus.CONFLICT, "ALREADY_VOTED", "You have already voted for this idea."
+)
+
+
+def _read(idea: Idea, has_voted: bool | None = None) -> IdeaRead:
+    return IdeaRead(
+        id=idea.id,
+        title=idea.title,
+        description=idea.description,
+        vote_count=idea.vote_count,
+        created_at=idea.created_at,
+        has_voted=has_voted,
+    )
+
+
+def create_idea(session: Session, *, author_id: str, title: str, description: str) -> IdeaRead:
+    """Post a new idea with no votes."""
+    idea = Idea(
+        id=str(uuid4()),
+        author_id=author_id,
+        title=title,
+        description=description,
+        vote_count=0,
+        created_at=datetime.now(UTC),
+    )
+    session.add(idea)
+    session.commit()
+    return _read(idea, has_voted=False)
+
+
+def vote_for_idea(session: Session, *, user_id: str, idea_id: str) -> IdeaRead:
+    """Record one vote of this user for the idea. One vote per user per idea."""
+    idea = session.scalars(select(Idea).where(Idea.id == idea_id).with_for_update()).first()
+    if idea is None:
+        raise errors.ApiException(IDEA_NOT_FOUND)
+    already = session.scalars(
+        select(Vote.id).where(Vote.user_id == user_id, Vote.idea_id == idea_id)
+    ).first()
+    if already is not None:
+        raise errors.ApiException(ALREADY_VOTED)
+    try:
+        with session.begin_nested():
+            session.add(Vote(id=str(uuid4()), user_id=user_id, idea_id=idea_id))
+            session.flush()
+    except IntegrityError:
+        raise errors.ApiException(ALREADY_VOTED) from None
+    idea.vote_count += 1
+    session.commit()
+    return _read(idea, has_voted=True)
 
 
 def encode_cursor(idea: Idea) -> str:

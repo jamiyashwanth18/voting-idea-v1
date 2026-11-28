@@ -107,7 +107,10 @@ def signup(body: SignupRequest, session: Annotated[Session, Depends(get_db)]) ->
     try:
         user = signup_user(session, email=body.email, password=body.password)
     except EmailInUse:
-        raise errors.ApiException(errors.EMAIL_IN_USE) from None
+        raise errors.ApiException(
+            errors.EMAIL_IN_USE,
+            "This email is already in use: an account already exists for it.",
+        ) from None
     user_session = start_session(session, user)
     session.commit()
     return SignupResponse(

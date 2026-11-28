@@ -8,7 +8,6 @@ import { useNavigate } from "@/lib/navigate";
 import { api } from "@/api/client";
 import { setSessionToken } from "@/lib/api";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Check } = Icons;
 
 const PENDING_IDEA = {
@@ -97,11 +96,11 @@ export default function Screen() {
     setFieldErrors(errs);
     setFormError(null);
     if (errs.email) {
-      emailRef.current && emailRef.current.focus();
+      if (emailRef.current) emailRef.current.focus();
       return;
     }
     if (errs.password) {
-      passwordRef.current && passwordRef.current.focus();
+      if (passwordRef.current) passwordRef.current.focus();
       return;
     }
 
