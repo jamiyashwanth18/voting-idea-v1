@@ -110,9 +110,10 @@ export default function Screen() {
   }
 
   // The first page: the board as the server ranks it. No login is needed to read it.
-  async function loadFirst() {
+  async function loadFirst(mode) {
     const id = ++requestId.current;
-    setStatus("loading");
+    // When the viewer changes, keep the board on screen while the list reloads in the background.
+    if (mode !== "keep") setStatus("loading");
     try {
       const data = await fetchPage(null);
       if (id !== requestId.current) return;
@@ -146,8 +147,11 @@ export default function Screen() {
   }
 
   // Load again when the viewer changes: a member's list says which ideas they voted for.
+  const loadedViewer = React.useRef(null);
   React.useEffect(() => {
-    loadFirst();
+    const changed = loadedViewer.current !== null && loadedViewer.current !== viewer;
+    loadedViewer.current = viewer;
+    loadFirst(changed ? "keep" : undefined);
   }, [viewer]);
 
   React.useEffect(() => {
