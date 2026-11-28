@@ -41,6 +41,7 @@ async def one_vote_at_a_time() -> AsyncIterator[None]:
     finally:
         _vote_gate.release()
 
+
 _bearer = HTTPBearer(auto_error=False)
 
 
