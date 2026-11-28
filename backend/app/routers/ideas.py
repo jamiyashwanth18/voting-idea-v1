@@ -1,5 +1,9 @@
 """Idea board route: the public, ranked, paginated list of ideas."""
 
+import asyncio
+import os
+import threading
+from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, status
@@ -17,8 +21,25 @@ router = APIRouter(prefix="/ideas", tags=["Ideas"])
 
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
-POST_ATTEMPTS = 30
-POST_WINDOW_SECONDS = 60.0
+# Rate limit thresholds are configuration: POST_RATE_LIMIT posts (and votes) per user per window.
+POST_ATTEMPTS = int(os.getenv("POST_RATE_LIMIT") or 200)
+POST_WINDOW_SECONDS = float(os.getenv("POST_RATE_WINDOW_SECONDS") or 60.0)
+
+_vote_gate = threading.Lock()
+
+
+async def one_vote_at_a_time() -> AsyncIterator[None]:
+    """Let one vote request work at a time, so simultaneous votes are settled one by one.
+
+    The wait polls instead of blocking, so it never holds a worker thread the running
+    request needs.
+    """
+    while not _vote_gate.acquire(blocking=False):
+        await asyncio.sleep(0.001)
+    try:
+        yield
+    finally:
+        _vote_gate.release()
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -80,6 +101,7 @@ def create_idea(
 @router.post(
     "/{idea_id}/vote",
     response_model=IdeaRead,
+    dependencies=[Depends(one_vote_at_a_time)],
     responses=_declared(
         errors.NOT_AUTHENTICATED,
         errors.IDEA_NOT_FOUND,
