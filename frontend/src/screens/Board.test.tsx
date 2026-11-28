@@ -305,6 +305,65 @@ describe("Board upvote", () => {
   });
 });
 
+describe("Board one vote per idea", () => {
+  function signIn() {
+    window.localStorage.setItem("session_token", crypto.randomUUID());
+  }
+
+  it("[AC-027] keeps the stored count when the server rejects a second vote", async () => {
+    signIn();
+    get.mockResolvedValue({ data: { items: [idea(1, 4)], nextCursor: null } });
+    post.mockResolvedValue({ error: { code: "ALREADY_VOTED" }, response: { status: 409 } });
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: /^Upvote Idea title 1/ }));
+    expect(await screen.findByText(/You have already voted on “Idea title 1”/)).toBeInTheDocument();
+    expect(screen.getByLabelText("4 votes")).toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("[AC-027] shows the stored count, raised by at most 1, after a double-click", async () => {
+    signIn();
+    get.mockResolvedValue({ data: { items: [idea(1, 4)], nextCursor: null } });
+    let finish: (value: unknown) => void = () => {};
+    post.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    renderScreen();
+    const button = await screen.findByRole("button", { name: /^Upvote Idea title 1/ });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    finish({ data: idea(1, 5), response: { status: 200 } });
+    expect(await screen.findByLabelText("5 votes")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "You voted for Idea title 1" }));
+    expect(await screen.findByText(/You have already voted on “Idea title 1”/)).toBeInTheDocument();
+    expect(screen.getByLabelText("5 votes")).toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("[AC-028] counts one vote on each of several different ideas", async () => {
+    signIn();
+    get.mockResolvedValue({
+      data: { items: [idea(1, 0), idea(2, 0), idea(3, 0)], nextCursor: null },
+    });
+    post.mockImplementation(
+      async (_path: string, opts: { params: { path: { idea_id: string } } }) => ({
+        data: { ...idea(Number(opts.params.path.idea_id.split("-")[1]), 1) },
+        response: { status: 200 },
+      }),
+    );
+    renderScreen();
+    for (const n of [1, 2, 3]) {
+      fireEvent.click(
+        await screen.findByRole("button", { name: new RegExp("^Upvote Idea title " + n) }),
+      );
+      expect(
+        await screen.findByRole("button", { name: "You voted for Idea title " + n }),
+      ).toBeInTheDocument();
+    }
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(screen.getAllByLabelText("1 vote")).toHaveLength(3);
+    expect(screen.queryByText(/already voted/)).toBeNull();
+  });
+});
+
 describe("Board log out", () => {
   it("[AC-008] logs out: calls the API, drops the token and shows the logged-out state", async () => {
     window.localStorage.setItem("session_token", crypto.randomUUID());
