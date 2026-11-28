@@ -148,6 +148,51 @@ def test_ac010_has_voted_is_set_for_a_signed_in_user(
     assert {i["id"]: i["hasVoted"] for i in items} == {voted.id: True, other.id: False}
 
 
+def test_ac012_ideas_are_ordered_from_the_most_votes_to_the_fewest(
+    client: TestClient, db_session: Session
+) -> None:
+    author = _author(db_session)
+    few = _idea(db_session, author, votes=1, age_minutes=1)
+    most = _idea(db_session, author, votes=9, age_minutes=30)
+    some = _idea(db_session, author, votes=4, age_minutes=5)
+
+    items = client.get("/ideas").json()["items"]
+
+    assert [i["id"] for i in items] == [most.id, some.id, few.id]
+    assert [i["voteCount"] for i in items] == [9, 4, 1]
+
+
+def test_ac013_equal_votes_show_the_most_recently_posted_first(
+    client: TestClient, db_session: Session
+) -> None:
+    author = _author(db_session)
+    oldest = _idea(db_session, author, votes=2, age_minutes=30)
+    newest = _idea(db_session, author, votes=2, age_minutes=1)
+    middle = _idea(db_session, author, votes=2, age_minutes=10)
+
+    items = client.get("/ideas").json()["items"]
+
+    assert [i["id"] for i in items] == [newest.id, middle.id, oldest.id]
+
+
+def test_ac014_a_new_vote_changes_the_count_and_the_position(
+    auth_client: TestClient, db_session: Session
+) -> None:
+    author = _author(db_session)
+    leader = _idea(db_session, author, votes=1, age_minutes=1)
+    chaser = _idea(db_session, author, votes=1, age_minutes=10)
+    before = auth_client.get("/ideas").json()["items"]
+    assert [i["id"] for i in before] == [leader.id, chaser.id]
+
+    assert auth_client.post(f"/ideas/{chaser.id}/vote").status_code == 200
+
+    after = auth_client.get("/ideas").json()["items"]
+    assert [i["id"] for i in after] == [chaser.id, leader.id]
+    assert after[0]["voteCount"] == 2
+    assert after[0]["hasVoted"] is True
+    assert after[1]["hasVoted"] is False
+
+
 def test_ac010_a_bad_token_reads_the_board_as_a_visitor(
     client: TestClient, db_session: Session
 ) -> None:

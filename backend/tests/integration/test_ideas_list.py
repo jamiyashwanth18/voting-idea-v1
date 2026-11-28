@@ -202,3 +202,199 @@ def test_tc019_list_fills_in_after_the_first_idea_is_posted(
     assert items[0]["title"] == "First idea"
     assert items[0]["description"] == "Let us start here"
     assert items[0]["voteCount"] == 0
+
+
+# US-005: the board is ranked by votes, highest first, newest first among equals.
+
+
+def _ours(client: TestClient, wanted: dict[str, str]) -> list[dict[str, Any]]:
+    """The board with no token, kept to the ideas of this test, in the order received."""
+    response = client.get("/ideas")
+    assert response.status_code == 200, response.text
+    ids = set(wanted.values())
+    return [item for item in _items(response.json()) if item["id"] in ids]
+
+
+def _post_with_votes(
+    client: TestClient, author: dict[str, str], voters: list[dict[str, str]], title: str, votes: int
+) -> str:
+    idea_id = _post_idea(client, author, title, f"Description of {title}")
+    for head in voters[:votes]:
+        _vote(client, head, idea_id)
+    return idea_id
+
+
+def test_tc055_ideas_come_back_ordered_by_vote_count_highest_first(
+    client: TestClient, db_session: Session
+) -> None:
+    heads = _voters(client, db_session, 3)
+    # Posted in the order Quiet room, Rapid prototyping day, Free fruit Friday.
+    ids = {}
+    ids["Quiet room"] = _post_with_votes(client, heads[0], heads, "Quiet room", 1)
+    ids["Rapid prototyping day"] = _post_with_votes(
+        client, heads[0], heads, "Rapid prototyping day", 3
+    )
+    ids["Free fruit Friday"] = _post_with_votes(client, heads[0], heads, "Free fruit Friday", 2)
+
+    response = client.get("/ideas")
+
+    assert response.status_code == 200, response.text
+    listed = _items(response.json())
+    assert [(item["title"], item["voteCount"]) for item in listed] == [
+        ("Rapid prototyping day", 3),
+        ("Free fruit Friday", 2),
+        ("Quiet room", 1),
+    ]
+    assert [item["id"] for item in listed] == [
+        ids["Rapid prototyping day"],
+        ids["Free fruit Friday"],
+        ids["Quiet room"],
+    ]
+
+
+def test_tc057_ranking_continues_across_pages_with_no_repeats_or_gaps(
+    client: TestClient, db_session: Session
+) -> None:
+    heads = _voters(client, db_session, 15)
+    created: dict[str, str] = {}
+    for number in range(120):
+        title = f"Idea {number:03d}"
+        created[title] = _post_with_votes(client, heads[0], heads, title, number % 16)
+
+    pages: list[list[dict[str, Any]]] = []
+    cursor = None
+    for _ in range(1000):
+        params: dict[str, Any] = {"limit": 20}
+        if cursor is not None:
+            params["cursor"] = cursor
+        response = client.get("/ideas", params=params)
+        assert response.status_code == 200, response.text
+        body = response.json()
+        pages.append(_items(body))
+        cursor = body.get("nextCursor")
+        if cursor is None:
+            break
+    else:
+        raise AssertionError("The board never reached its last page.")
+
+    assert len(pages) > 1
+    assert len(pages[0]) < 120
+    for earlier, later in zip(pages, pages[1:], strict=False):
+        assert later, "A page after the first is empty"
+        assert later[0]["voteCount"] <= earlier[-1]["voteCount"]
+        assert not {item["id"] for item in earlier} & {item["id"] for item in later}
+
+    items = [item for page in pages for item in page]
+    ids = [item["id"] for item in items]
+    assert len(ids) == len(set(ids)), "An idea is repeated across pages"
+    assert set(created.values()) <= set(ids), "An idea is missing from the pages"
+    ours = [item for item in items if item["id"] in set(created.values())]
+    assert len(ours) == 120
+    counts = [item["voteCount"] for item in items]
+    assert counts == sorted(counts, reverse=True)
+    ranking = sorted(items, key=lambda item: item["id"], reverse=True)
+    ranking = sorted(ranking, key=lambda item: item["createdAt"], reverse=True)
+    ranking = sorted(ranking, key=lambda item: item["voteCount"], reverse=True)
+    assert [item["id"] for item in ranking] == ids
+
+
+def test_tc059_ideas_with_equal_votes_show_the_newest_first(
+    client: TestClient, db_session: Session
+) -> None:
+    email, pw = _account(db_session, "alice")
+    alice = _bearer(_token(client, email, pw))
+    posted = [
+        ("Standing desks", "Offer height adjustable desks in the office"),
+        ("Bike parking", "Add a covered rack near the entrance"),
+        ("Team lunch", "Monthly lunch for the whole team"),
+    ]
+    for title, text in posted:
+        created = client.post("/ideas", json={"title": title, "description": text}, headers=alice)
+        assert created.status_code in (200, 201), created.text
+
+    response = client.get("/ideas")
+
+    assert response.status_code == 200, response.text
+    listed = _items(response.json())
+    assert [(item["title"], item["voteCount"]) for item in listed] == [
+        ("Team lunch", 0),
+        ("Bike parking", 0),
+        ("Standing desks", 0),
+    ]
+
+
+def _board_of_bob(client: TestClient, db_session: Session) -> tuple[dict[str, str], dict[str, str]]:
+    """Rapid prototyping day 5 votes, Free fruit Friday 2, Quiet room 2 (posted last).
+
+    Returns the ids by title and Bob's Authorization header; Bob has voted for nothing.
+    """
+    heads = _voters(client, db_session, 5)
+    ids = {}
+    ids["Free fruit Friday"] = _post_with_votes(client, heads[0], heads, "Free fruit Friday", 2)
+    ids["Quiet room"] = _post_with_votes(client, heads[0], heads, "Quiet room", 2)
+    ids["Rapid prototyping day"] = _post_with_votes(
+        client, heads[0], heads, "Rapid prototyping day", 5
+    )
+    email, pw = _account(db_session, "bob")
+    return ids, _bearer(_token(client, email, pw))
+
+
+def _titles_and_votes(client: TestClient, ids: dict[str, str]) -> list[tuple[str, int]]:
+    by_id = {value: key for key, value in ids.items()}
+    return [(by_id[item["id"]], item["voteCount"]) for item in _ours(client, ids)]
+
+
+def test_tc061_a_new_vote_changes_the_count_and_position_in_the_list(
+    client: TestClient, db_session: Session
+) -> None:
+    ids, bob = _board_of_bob(client, db_session)
+
+    assert _titles_and_votes(client, ids) == [
+        ("Rapid prototyping day", 5),
+        ("Quiet room", 2),
+        ("Free fruit Friday", 2),
+    ]
+
+    voted = client.post(f"/ideas/{ids['Free fruit Friday']}/vote", headers=bob)
+    assert voted.status_code in (200, 201, 204), voted.text
+
+    assert _titles_and_votes(client, ids) == [
+        ("Rapid prototyping day", 5),
+        ("Free fruit Friday", 3),
+        ("Quiet room", 2),
+    ]
+
+
+def test_tc063_a_second_vote_by_the_same_user_does_not_change_the_ranking(
+    client: TestClient, db_session: Session
+) -> None:
+    ids, bob = _board_of_bob(client, db_session)
+    first = client.post(f"/ideas/{ids['Free fruit Friday']}/vote", headers=bob)
+    assert first.status_code in (200, 201, 204), first.text
+
+    second = client.post(f"/ideas/{ids['Free fruit Friday']}/vote", headers=bob)
+
+    assert second.status_code == 409, second.text
+    assert _titles_and_votes(client, ids) == [
+        ("Rapid prototyping day", 5),
+        ("Free fruit Friday", 3),
+        ("Quiet room", 2),
+    ]
+
+
+def test_tc064_a_vote_without_logging_in_is_rejected_and_changes_nothing(
+    client: TestClient, db_session: Session
+) -> None:
+    ids, _bob = _board_of_bob(client, db_session)
+    before = _titles_and_votes(client, ids)
+
+    response = client.post(f"/ideas/{ids['Quiet room']}/vote")
+
+    assert response.status_code == 401, response.text
+    after = _titles_and_votes(client, ids)
+    assert after == before
+    assert after == [
+        ("Rapid prototyping day", 5),
+        ("Quiet room", 2),
+        ("Free fruit Friday", 2),
+    ]

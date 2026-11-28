@@ -9,9 +9,8 @@ import { useNavigate } from "@/lib/navigate";
 import { api } from "@/api/client";
 import { clearSessionToken, getSessionToken, subscribeSession } from "@/lib/api";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Empty } = UI;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+
 const { Check, Calendar } = Icons;
 
 const PAGE_SIZE = 20;
@@ -134,7 +133,10 @@ export default function Screen() {
     try {
       const data = await fetchPage(nextCursor);
       if (id !== requestId.current) return;
-      setIdeas((prev) => [...prev, ...data.items.map(toIdea)]);
+      setIdeas((prev) => {
+        const seen = new Set(prev.map((i) => i.id));
+        return [...prev, ...data.items.map(toIdea).filter((i) => !seen.has(i.id))];
+      });
       setMyVotes((prev) => [...prev, ...data.items.filter((i) => i.hasVoted).map((i) => i.id)]);
       setNextCursor(data.nextCursor ?? null);
     } catch {

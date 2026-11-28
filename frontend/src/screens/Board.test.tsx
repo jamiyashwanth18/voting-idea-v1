@@ -91,6 +91,68 @@ describe("Board public list", () => {
   });
 });
 
+function titles() {
+  return screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+}
+
+describe("Board ranking", () => {
+  it("[AC-012] shows ideas from the highest vote count to the lowest, with each count", async () => {
+    get.mockResolvedValue({
+      data: { items: [idea(1, 30), idea(2, 12), idea(3, 0)], nextCursor: null },
+    });
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    expect(titles()).toEqual(["Idea title 1", "Idea title 2", "Idea title 3"]);
+    expect(screen.getByLabelText("30 votes")).toBeInTheDocument();
+    expect(screen.getByLabelText("12 votes")).toBeInTheDocument();
+    expect(screen.getByLabelText("0 votes")).toBeInTheDocument();
+    expect(screen.getByText("#1").closest("li")).toHaveTextContent("Idea title 1");
+    expect(screen.getByText("#3").closest("li")).toHaveTextContent("Idea title 3");
+  });
+
+  it("[AC-013] keeps the order the API gives for ideas with the same vote count", async () => {
+    const newer = { ...idea(2, 5), createdAt: "2026-11-02T10:00:00Z" };
+    const older = { ...idea(1, 5), createdAt: "2026-11-01T10:00:00Z" };
+    get.mockResolvedValue({ data: { items: [newer, older], nextCursor: null } });
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    expect(titles()).toEqual(["Idea title 2", "Idea title 1"]);
+  });
+
+  it("[AC-012] keeps the ranking continuous across pages and shows no idea twice", async () => {
+    get.mockResolvedValueOnce({ data: { items: [idea(1, 9), idea(2, 8)], nextCursor: "c" } });
+    get.mockResolvedValueOnce({ data: { items: [idea(2, 8), idea(3, 7)], nextCursor: null } });
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    fireEvent.click(screen.getByRole("button", { name: "Load more ideas" }));
+    await screen.findByText("Idea title 3");
+    expect(titles()).toEqual(["Idea title 1", "Idea title 2", "Idea title 3"]);
+    expect(screen.getByText("#3").closest("li")).toHaveTextContent("Idea title 3");
+  });
+
+  it("[AC-014] fetches fresh data when the board is refreshed, so a new vote moves the idea", async () => {
+    get.mockResolvedValueOnce({ data: { items: [idea(1, 5), idea(2, 4)], nextCursor: null } });
+    get.mockResolvedValueOnce({ data: { items: [idea(2, 5), idea(1, 5)], nextCursor: null } });
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    expect(titles()).toEqual(["Idea title 1", "Idea title 2"]);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh board" }));
+    await waitFor(() => expect(titles()).toEqual(["Idea title 2", "Idea title 1"]));
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it("[AC-014] fetches the ranking again when the board is loaded again", async () => {
+    get.mockResolvedValueOnce({ data: { items: [idea(1, 5)], nextCursor: null } });
+    const first = renderScreen();
+    expect(await screen.findByLabelText("5 votes")).toBeInTheDocument();
+    first.unmount();
+    get.mockResolvedValueOnce({ data: { items: [idea(1, 6)], nextCursor: null } });
+    renderScreen();
+    expect(await screen.findByLabelText("6 votes")).toBeInTheDocument();
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("Board log out", () => {
   it("[AC-008] logs out: calls the API, drops the token and shows the logged-out state", async () => {
     window.localStorage.setItem("session_token", crypto.randomUUID());
