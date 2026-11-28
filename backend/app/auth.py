@@ -156,14 +156,14 @@ def _refused() -> errors.ApiException:
     return errors.ApiException(errors.NOT_AUTHENTICATED)
 
 
-def current_user(
+def current_session(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     session: Annotated[Session, Depends(get_db)],
-) -> User:
-    """The signed-in user. Add `Depends(current_user)` to any route that needs one.
+) -> UserSession:
+    """The live session of the token. Refused when there is none.
 
     Refused when there is no token, the token is bad or past its expiry, or its session
-    is gone or past its maximum lifetime: the session row is checked on every request.
+    is gone (logged out) or past its maximum lifetime: the row is checked on every request.
     """
     if credentials is None:
         raise _refused()
@@ -180,7 +180,21 @@ def current_user(
         or _aware(user_session.expires_at) <= datetime.now(UTC)
     ):
         raise _refused()
-    user = session.get(User, key)
+    return user_session
+
+
+def current_user(
+    user_session: Annotated[UserSession, Depends(current_session)],
+    session: Annotated[Session, Depends(get_db)],
+) -> User:
+    """The signed-in user. Add `Depends(current_user)` to any route that needs one."""
+    user = session.get(User, _KEY_COLUMN.type.python_type(user_session.user_id))
     if user is None:
         raise _refused()
     return user
+
+
+def end_session(session: Session, user_session: UserSession) -> None:
+    """Revoke a session for good: its row is deleted, so its token is refused from now on."""
+    session.delete(user_session)
+    session.commit()

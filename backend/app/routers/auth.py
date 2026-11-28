@@ -11,14 +11,16 @@ from app import errors
 from app.auth import (
     EmailInUse,
     authenticate,
+    current_session,
     current_user,
+    end_session,
     issue_token,
     signup_user,
     start_session,
     user_key,
 )
 from app.database import get_db
-from app.models import User
+from app.models import User, UserSession
 from app.schemas import (
     CurrentUser,
     ErrorResponse,
@@ -140,6 +142,19 @@ def login(
         user=UserRead(id=user_key(user), email=user.email, role=user.role),
         expires_at=user_session.expires_at,
     )
+
+
+@router.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=_declared(errors.NOT_AUTHENTICATED),
+)
+def logout(
+    user_session: Annotated[UserSession, Depends(current_session)],
+    session: Annotated[Session, Depends(get_db)],
+) -> None:
+    """Revoke the current session on the server. Returns no body."""
+    end_session(session, user_session)
 
 
 @router.get(

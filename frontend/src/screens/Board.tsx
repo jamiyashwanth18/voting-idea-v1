@@ -6,6 +6,8 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
+import { clearSessionToken, getSessionToken, subscribeSession } from "@/lib/api";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Empty } = UI;
@@ -216,7 +218,9 @@ export default function Screen() {
   const navigate = useNavigate();
   const [ideas, setIdeas] = React.useState(SEED_IDEAS);
   const [myVotes, setMyVotes] = React.useState(INITIAL_MY_VOTES);
-  const [viewer, setViewer] = React.useState("visitor");
+  const [viewer, setViewer] = React.useState(() =>
+    getSessionToken() !== null ? "member" : "visitor",
+  );
   const [dataMode, setDataMode] = React.useState("live");
   const [page, setPage] = React.useState(1);
   const [loading, setLoading] = React.useState(false);
@@ -265,7 +269,24 @@ export default function Screen() {
     setNotice(key === "member" ? "Logged in as " + ME_EMAIL + ". You can vote now." : "");
   }
 
-  function logOut() {
+  // The session token is the truth: a login, a log out or an expired session changes it,
+  // and the board follows. A vote or post after the session ended then asks to log in.
+  React.useEffect(
+    () =>
+      subscribeSession(() => {
+        setViewer(getSessionToken() !== null ? "member" : "visitor");
+        setPromptId(null);
+      }),
+    [],
+  );
+
+  async function logOut() {
+    try {
+      await api.POST("/auth/logout");
+    } catch {
+      // The API is unreachable: the session still ends on this device.
+    }
+    clearSessionToken();
     setViewer("visitor");
     setPromptId(null);
     setNotice("You are logged out. Your session on this device has ended.");
@@ -289,7 +310,8 @@ export default function Screen() {
   }
 
   function vote(idea) {
-    if (!member) {
+    if (!member || getSessionToken() === null) {
+      setViewer("visitor");
       setPromptId(idea.id);
       setNotice("");
       return;
