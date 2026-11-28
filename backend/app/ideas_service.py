@@ -39,8 +39,32 @@ def _read(idea: Idea, has_voted: bool | None = None) -> IdeaRead:
     )
 
 
+TITLE_MAX = 100
+DESCRIPTION_MAX = 500
+_TITLE_HINT = f"Enter a title of 1 to {TITLE_MAX} characters."
+_DESCRIPTION_HINT = f"Enter a description of 1 to {DESCRIPTION_MAX} characters."
+
+
+def invalid_idea_message(fields: set[str]) -> str:
+    """A message that names each field of an idea to fix."""
+    hints = []
+    if "title" in fields:
+        hints.append(_TITLE_HINT)
+    if "description" in fields:
+        hints.append(_DESCRIPTION_HINT)
+    return " ".join(hints) or errors.IDEA_INVALID.message
+
+
 def create_idea(session: Session, *, author_id: str, title: str, description: str) -> IdeaRead:
-    """Post a new idea with no votes."""
+    """Post a new idea with no votes. Text is trimmed; limits are title 1-100, description 1-500."""
+    title, description = title.strip(), description.strip()
+    bad = set()
+    if not 1 <= len(title) <= TITLE_MAX:
+        bad.add("title")
+    if not 1 <= len(description) <= DESCRIPTION_MAX:
+        bad.add("description")
+    if bad:
+        raise errors.ApiException(errors.IDEA_INVALID, invalid_idea_message(bad))
     idea = Idea(
         id=str(uuid4()),
         author_id=author_id,

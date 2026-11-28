@@ -37,10 +37,21 @@ NOT_AUTHENTICATED = ApiError(
 )
 
 # Ideas
+IDEA_INVALID = ApiError(
+    HTTPStatus.UNPROCESSABLE_ENTITY,
+    "IDEA_INVALID",
+    "Enter a title of 1 to 100 characters and a description of 1 to 500 characters.",
+)
 INVALID_CURSOR = ApiError(
     HTTPStatus.UNPROCESSABLE_ENTITY,
     "INVALID_CURSOR",
     "The page cursor is not valid. Reload the board from the first page.",
+)
+
+# Vote
+IDEA_NOT_FOUND = ApiError(HTTPStatus.NOT_FOUND, "IDEA_NOT_FOUND", "This idea does not exist.")
+ALREADY_VOTED = ApiError(
+    HTTPStatus.CONFLICT, "ALREADY_VOTED", "You have already voted for this idea."
 )
 
 

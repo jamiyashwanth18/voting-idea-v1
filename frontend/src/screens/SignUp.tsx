@@ -9,9 +9,8 @@ import { useNavigate } from "@/lib/navigate";
 import { api } from "@/api/client";
 import { setSessionToken } from "@/lib/api";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Button, Input, Label } = UI;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+
 const { Check } = Icons;
 
 const LIMIT_WINDOW_SECONDS = 60;

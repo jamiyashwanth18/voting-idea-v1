@@ -9,9 +9,8 @@ import { useNavigate } from "@/lib/navigate";
 import { api } from "@/api/client";
 import { clearSessionToken, getSessionToken, subscribeSession } from "@/lib/api";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Empty } = UI;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+
 const { Check, Calendar } = Icons;
 
 const PAGE_SIZE = 20;
@@ -74,6 +73,8 @@ export default function Screen() {
   const navigate = useNavigate();
   const [ideas, setIdeas] = React.useState([]);
   const [nextCursor, setNextCursor] = React.useState(null);
+  const [pages, setPages] = React.useState([{ cursor: null, start: 0 }]);
+  const [pageIndex, setPageIndex] = React.useState(0);
   const [myVotes, setMyVotes] = React.useState([]);
   const [viewer, setViewer] = React.useState(() =>
     getSessionToken() !== null ? "member" : "visitor",
@@ -86,6 +87,7 @@ export default function Screen() {
   const [limitedUntil, setLimitedUntil] = React.useState(0);
   const [clock, setClock] = React.useState(Date.now());
   const stamps = React.useRef([]);
+  const pendingVotes = React.useRef(new Set());
   const promptRef = React.useRef(null);
   const requestId = React.useRef(0);
 
@@ -120,26 +122,38 @@ export default function Screen() {
       setIdeas(data.items.map(toIdea));
       setMyVotes(data.items.filter((i) => i.hasVoted).map((i) => i.id));
       setNextCursor(data.nextCursor ?? null);
+      setPages([{ cursor: null, start: 0 }]);
+      setPageIndex(0);
       setStatus("ready");
     } catch {
       if (id === requestId.current) setStatus("error");
     }
   }
 
-  // The next page continues the ranking from the cursor of the last one.
-  async function loadMore() {
-    if (!nextCursor || loadingMore) return;
+  // One page is shown at a time. The next page continues the ranking from the cursor of this
+  // one; the previous page is fetched again from the cursor it was first opened with.
+  async function goToPage(target) {
+    if (loadingMore || target < 0) return;
+    if (target > pageIndex && !nextCursor) return;
+    const entry =
+      target > pageIndex
+        ? { cursor: nextCursor, start: pages[pageIndex].start + ideas.length }
+        : pages[target];
     const id = requestId.current;
     setLoadingMore(true);
     try {
-      const data = await fetchPage(nextCursor);
+      const data = await fetchPage(entry.cursor);
       if (id !== requestId.current) return;
-      setIdeas((prev) => [...prev, ...data.items.map(toIdea)]);
-      setMyVotes((prev) => [...prev, ...data.items.filter((i) => i.hasVoted).map((i) => i.id)]);
+      setIdeas(data.items.map(toIdea));
+      setMyVotes((prev) => [
+        ...new Set([...prev, ...data.items.filter((i) => i.hasVoted).map((i) => i.id)]),
+      ]);
       setNextCursor(data.nextCursor ?? null);
+      setPages([...pages.slice(0, target), entry]);
+      setPageIndex(target);
     } catch {
       if (id === requestId.current) {
-        setNotice("We couldn’t load more ideas. Check your connection and try again.");
+        setNotice("We couldn’t load that page of ideas. Check your connection and try again.");
       }
     } finally {
       setLoadingMore(false);
@@ -191,7 +205,12 @@ export default function Screen() {
     setNotice("You are logged out. Your session on this device has ended.");
   }
 
-  function vote(idea) {
+  function alreadyVoted(idea) {
+    setMyVotes((prev) => (prev.includes(idea.id) ? prev : [...prev, idea.id]));
+    setNotice("You have already voted on “" + idea.title + "”. Votes are permanent, one per idea.");
+  }
+
+  async function vote(idea) {
     if (!member || getSessionToken() === null) {
       setViewer("visitor");
       setPromptId(idea.id);
@@ -199,11 +218,11 @@ export default function Screen() {
       return;
     }
     if (myVotes.includes(idea.id)) {
-      setNotice(
-        "You have already voted on “" + idea.title + "”. Votes are permanent, one per idea.",
-      );
+      alreadyVoted(idea);
       return;
     }
+    // Repeated clicks while a vote for this idea is on its way send nothing more.
+    if (pendingVotes.current.has(idea.id)) return;
     const now = Date.now();
     const recent = stamps.current.filter((t) => now - t < WINDOW_MS);
     if (recent.length >= VOTE_LIMIT) {
@@ -213,10 +232,40 @@ export default function Screen() {
       return;
     }
     stamps.current = [...recent, now];
-    setIdeas(ideas.map((i) => (i.id === idea.id ? { ...i, vote_count: i.vote_count + 1 } : i)));
-    setMyVotes([...myVotes, idea.id]);
-    setFlashId(idea.id);
-    setNotice("Vote counted for “" + idea.title + "”.");
+    pendingVotes.current.add(idea.id);
+    try {
+      const { data, response } = await api.POST("/ideas/{idea_id}/vote", {
+        params: { path: { idea_id: idea.id } },
+      });
+      const code = response ? response.status : 0;
+      if (data) {
+        setIdeas((prev) =>
+          prev.map((i) => (i.id === idea.id ? { ...i, vote_count: data.voteCount } : i)),
+        );
+        setMyVotes((prev) => (prev.includes(idea.id) ? prev : [...prev, idea.id]));
+        setFlashId(idea.id);
+        setNotice("Vote counted for “" + idea.title + "”.");
+      } else if (code === 409) {
+        alreadyVoted(idea);
+      } else if (code === 401) {
+        clearSessionToken();
+        setViewer("visitor");
+        setPromptId(idea.id);
+        setNotice("");
+      } else if (code === 429) {
+        const until = Date.now() + WINDOW_MS;
+        setClock(Date.now());
+        setLimitedUntil(until);
+      } else if (code === 404) {
+        setNotice("“" + idea.title + "” no longer exists. Refresh the board.");
+      } else {
+        setNotice("Your vote for “" + idea.title + "” could not be sent. Try again.");
+      }
+    } catch {
+      setNotice("Your vote for “" + idea.title + "” could not be sent. Try again.");
+    } finally {
+      pendingVotes.current.delete(idea.id);
+    }
   }
 
   const secondsLeft = Math.max(1, Math.ceil((limitedUntil - clock) / 1000));
@@ -235,7 +284,7 @@ export default function Screen() {
   const css = CSS.replace("__H__", brand.fontHeading).replace("__B__", brand.fontBody);
 
   function Ticket({ idea, index }) {
-    const rank = index + 1;
+    const rank = pages[pageIndex].start + index + 1;
     const voted = member && myVotes.includes(idea.id);
     const blocked = member && limited && !voted;
     return (
@@ -602,17 +651,37 @@ export default function Screen() {
                 ))}
               </ol>
 
-              {nextCursor ? (
-                <div style={{ display: "flex", justifyContent: "center" }}>
+              {pageIndex > 0 || nextCursor ? (
+                <nav
+                  aria-label="Board pages"
+                  style={{
+                    display: "flex",
+                    justifyContent: "center",
+                    alignItems: "center",
+                    gap: 12,
+                    flexWrap: "wrap",
+                  }}
+                >
                   <button
                     type="button"
                     className="ib-btn"
-                    onClick={loadMore}
-                    disabled={loadingMore}
+                    onClick={() => goToPage(pageIndex - 1)}
+                    disabled={loadingMore || pageIndex === 0}
                   >
-                    {loadingMore ? "Loading…" : "Load more ideas"}
+                    Previous page
                   </button>
-                </div>
+                  <span className="ib-small ib-muted">
+                    {loadingMore ? "Loading…" : "Page " + (pageIndex + 1)}
+                  </span>
+                  <button
+                    type="button"
+                    className="ib-btn"
+                    onClick={() => goToPage(pageIndex + 1)}
+                    disabled={loadingMore || !nextCursor}
+                  >
+                    Next page
+                  </button>
+                </nav>
               ) : null}
             </>
           )}

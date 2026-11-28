@@ -1,23 +1,46 @@
 """Idea board route: the public, ranked, paginated list of ideas."""
 
+import asyncio
+import os
+import threading
+from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import Field
 from sqlalchemy.orm import Session
 
 from app import errors, ideas_service
-from app.api_model import ApiModel
 from app.auth import current_session, current_user, user_key
 from app.database import get_db
 from app.models import User
-from app.schemas import ErrorResponse, IdeaPage, IdeaRead
+from app.routers.auth import RateLimiter
+from app.schemas import ErrorResponse, IdeaCreate, IdeaPage, IdeaRead
 
 router = APIRouter(prefix="/ideas", tags=["Ideas"])
 
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
+# Rate limit thresholds are configuration: POST_RATE_LIMIT posts (and votes) per user per window.
+POST_ATTEMPTS = int(os.getenv("POST_RATE_LIMIT") or 200)
+POST_WINDOW_SECONDS = float(os.getenv("POST_RATE_WINDOW_SECONDS") or 60.0)
+
+_vote_gate = threading.Lock()
+
+
+async def one_vote_at_a_time() -> AsyncIterator[None]:
+    """Let one vote request work at a time, so simultaneous votes are settled one by one.
+
+    The wait polls instead of blocking, so it never holds a worker thread the running
+    request needs.
+    """
+    while not _vote_gate.acquire(blocking=False):
+        await asyncio.sleep(0.001)
+    try:
+        yield
+    finally:
+        _vote_gate.release()
+
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -39,40 +62,57 @@ def _declared(*declared: errors.ApiError) -> dict[int | str, dict[str, Any]]:
     return {e.status: {"model": ErrorResponse, "description": e.message} for e in declared}
 
 
-class IdeaCreate(ApiModel):
-    title: str = Field(min_length=1, max_length=100, description="Title of the idea.")
-    description: str = Field(
-        min_length=1, max_length=500, description="Short description of the idea."
-    )
+post_limiter = RateLimiter(POST_ATTEMPTS, POST_WINDOW_SECONDS)
+
+
+def limit_posts_by_user(user: Annotated[User, Depends(current_user)]) -> User:
+    """The signed-in user, once refused if not logged in, then limited per user."""
+    if not post_limiter.allow(user_key(user)):
+        raise errors.ApiException(errors.RATE_LIMITED)
+    return user
+
+
+vote_limiter = RateLimiter(POST_ATTEMPTS, POST_WINDOW_SECONDS)
+
+
+def limit_votes_by_user(user: Annotated[User, Depends(current_user)]) -> User:
+    """The signed-in user, once refused if not logged in, then limited per user."""
+    if not vote_limiter.allow(user_key(user)):
+        raise errors.ApiException(errors.RATE_LIMITED)
+    return user
 
 
 @router.post(
     "",
     response_model=IdeaRead,
     status_code=status.HTTP_201_CREATED,
-    responses=_declared(errors.NOT_AUTHENTICATED),
+    responses=_declared(errors.NOT_AUTHENTICATED, errors.IDEA_INVALID, errors.RATE_LIMITED),
 )
 def create_idea(
     body: IdeaCreate,
-    user: Annotated[User, Depends(current_user)],
+    user: Annotated[User, Depends(limit_posts_by_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> IdeaRead:
-    """Post an idea. Logged-in users only."""
+    """Post an idea attributed to the signed-in user. Logged-in users only; rate limited."""
     return ideas_service.create_idea(
-        db, author_id=user_key(user), title=body.title.strip(), description=body.description.strip()
+        db, author_id=user_key(user), title=body.title, description=body.description
     )
 
 
 @router.post(
     "/{idea_id}/vote",
     response_model=IdeaRead,
+    dependencies=[Depends(one_vote_at_a_time)],
     responses=_declared(
-        errors.NOT_AUTHENTICATED, ideas_service.IDEA_NOT_FOUND, ideas_service.ALREADY_VOTED
+        errors.NOT_AUTHENTICATED,
+        errors.IDEA_NOT_FOUND,
+        errors.ALREADY_VOTED,
+        errors.RATE_LIMITED,
     ),
 )
 def vote(
     idea_id: str,
-    user: Annotated[User, Depends(current_user)],
+    user: Annotated[User, Depends(limit_votes_by_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> IdeaRead:
     """Upvote an idea. One vote per user per idea."""

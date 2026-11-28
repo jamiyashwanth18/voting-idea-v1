@@ -148,6 +148,51 @@ def test_ac010_has_voted_is_set_for_a_signed_in_user(
     assert {i["id"]: i["hasVoted"] for i in items} == {voted.id: True, other.id: False}
 
 
+def test_ac012_ideas_are_ordered_from_the_most_votes_to_the_fewest(
+    client: TestClient, db_session: Session
+) -> None:
+    author = _author(db_session)
+    few = _idea(db_session, author, votes=1, age_minutes=1)
+    most = _idea(db_session, author, votes=9, age_minutes=30)
+    some = _idea(db_session, author, votes=4, age_minutes=5)
+
+    items = client.get("/ideas").json()["items"]
+
+    assert [i["id"] for i in items] == [most.id, some.id, few.id]
+    assert [i["voteCount"] for i in items] == [9, 4, 1]
+
+
+def test_ac013_equal_votes_show_the_most_recently_posted_first(
+    client: TestClient, db_session: Session
+) -> None:
+    author = _author(db_session)
+    oldest = _idea(db_session, author, votes=2, age_minutes=30)
+    newest = _idea(db_session, author, votes=2, age_minutes=1)
+    middle = _idea(db_session, author, votes=2, age_minutes=10)
+
+    items = client.get("/ideas").json()["items"]
+
+    assert [i["id"] for i in items] == [newest.id, middle.id, oldest.id]
+
+
+def test_ac014_a_new_vote_changes_the_count_and_the_position(
+    auth_client: TestClient, db_session: Session
+) -> None:
+    author = _author(db_session)
+    leader = _idea(db_session, author, votes=1, age_minutes=1)
+    chaser = _idea(db_session, author, votes=1, age_minutes=10)
+    before = auth_client.get("/ideas").json()["items"]
+    assert [i["id"] for i in before] == [leader.id, chaser.id]
+
+    assert auth_client.post(f"/ideas/{chaser.id}/vote").status_code == 200
+
+    after = auth_client.get("/ideas").json()["items"]
+    assert [i["id"] for i in after] == [chaser.id, leader.id]
+    assert after[0]["voteCount"] == 2
+    assert after[0]["hasVoted"] is True
+    assert after[1]["hasVoted"] is False
+
+
 def test_ac010_a_bad_token_reads_the_board_as_a_visitor(
     client: TestClient, db_session: Session
 ) -> None:
@@ -158,3 +203,107 @@ def test_ac010_a_bad_token_reads_the_board_as_a_visitor(
 
     assert response.status_code == 200
     assert response.json()["items"][0]["hasVoted"] is None
+
+
+def _voter(db_session: Session) -> str:
+    email = f"voter-{uuid4().hex[:10]}@example.com"
+    pw = secrets.token_urlsafe(16)
+    ensure_user(db_session, email=email, password=pw, role=USER_ROLE)
+    user = find_user(db_session, email)
+    assert user is not None
+    return user_key(user)
+
+
+def test_ac015_an_idea_with_no_votes_shows_a_count_of_zero(
+    client: TestClient, db_session: Session
+) -> None:
+    posted = ideas_service.create_idea(
+        db_session, author_id=_author(db_session), title="Quiet", description="No votes yet"
+    )
+
+    items = client.get("/ideas").json()["items"]
+
+    assert [i["id"] for i in items] == [posted.id]
+    assert items[0]["voteCount"] == 0
+
+
+def test_ac016_the_count_equals_the_number_of_distinct_users_who_voted(
+    client: TestClient, db_session: Session
+) -> None:
+    idea = ideas_service.create_idea(
+        db_session, author_id=_author(db_session), title="Popular", description="Many votes"
+    )
+    other = ideas_service.create_idea(
+        db_session, author_id=_author(db_session), title="Other", description="One vote"
+    )
+    voters = [_voter(db_session) for _ in range(3)]
+    for voter in voters:
+        ideas_service.vote_for_idea(db_session, user_id=voter, idea_id=idea.id)
+    ideas_service.vote_for_idea(db_session, user_id=voters[0], idea_id=other.id)
+
+    counts = {i["id"]: i["voteCount"] for i in client.get("/ideas").json()["items"]}
+
+    assert counts == {idea.id: 3, other.id: 1}
+
+
+def test_ac016_a_repeated_vote_by_the_same_user_is_not_counted_twice(
+    client: TestClient, db_session: Session
+) -> None:
+    idea = ideas_service.create_idea(
+        db_session, author_id=_author(db_session), title="Once", description="One voter"
+    )
+    voter = _voter(db_session)
+    ideas_service.vote_for_idea(db_session, user_id=voter, idea_id=idea.id)
+
+    with pytest.raises(errors.ApiException):
+        ideas_service.vote_for_idea(db_session, user_id=voter, idea_id=idea.id)
+
+    items = client.get("/ideas").json()["items"]
+    assert items[0]["voteCount"] == 1
+
+
+def test_ac017_only_the_first_page_is_shown_with_a_way_to_the_next(
+    client: TestClient, db_session: Session
+) -> None:
+    author = _author(db_session)
+    for n in range(7):
+        _idea(db_session, author, age_minutes=n)
+
+    response = client.get("/ideas", params={"limit": 3})
+
+    body = response.json()
+    assert response.status_code == 200
+    assert len(body["items"]) == 3
+    assert body["nextCursor"] is not None
+
+
+def test_ac017_the_default_page_is_smaller_than_a_large_board(
+    client: TestClient, db_session: Session
+) -> None:
+    author = _author(db_session)
+    for n in range(25):
+        _idea(db_session, author, age_minutes=n)
+
+    body = client.get("/ideas").json()
+
+    assert len(body["items"]) == 20
+    assert body["nextCursor"] is not None
+
+
+def test_ac018_the_ranking_is_continuous_across_pages_over_http(
+    client: TestClient, db_session: Session
+) -> None:
+    author = _author(db_session)
+    made = [_idea(db_session, author, votes=n % 3, age_minutes=n % 4) for n in range(17)]
+
+    seen: list[str] = []
+    params: dict[str, str | int] = {"limit": 4}
+    for _ in range(10):
+        body = client.get("/ideas", params=params).json()
+        seen += [i["id"] for i in body["items"]]
+        if body["nextCursor"] is None:
+            break
+        params = {"limit": 4, "cursor": body["nextCursor"]}
+
+    ranked = sorted(made, key=lambda i: (i.vote_count, i.created_at, i.id), reverse=True)
+    assert seen == [i.id for i in ranked]
