@@ -260,3 +260,50 @@ def test_ac016_a_repeated_vote_by_the_same_user_is_not_counted_twice(
 
     items = client.get("/ideas").json()["items"]
     assert items[0]["voteCount"] == 1
+
+
+def test_ac017_only_the_first_page_is_shown_with_a_way_to_the_next(
+    client: TestClient, db_session: Session
+) -> None:
+    author = _author(db_session)
+    for n in range(7):
+        _idea(db_session, author, age_minutes=n)
+
+    response = client.get("/ideas", params={"limit": 3})
+
+    body = response.json()
+    assert response.status_code == 200
+    assert len(body["items"]) == 3
+    assert body["nextCursor"] is not None
+
+
+def test_ac017_the_default_page_is_smaller_than_a_large_board(
+    client: TestClient, db_session: Session
+) -> None:
+    author = _author(db_session)
+    for n in range(25):
+        _idea(db_session, author, age_minutes=n)
+
+    body = client.get("/ideas").json()
+
+    assert len(body["items"]) == 20
+    assert body["nextCursor"] is not None
+
+
+def test_ac018_the_ranking_is_continuous_across_pages_over_http(
+    client: TestClient, db_session: Session
+) -> None:
+    author = _author(db_session)
+    made = [_idea(db_session, author, votes=n % 3, age_minutes=n % 4) for n in range(17)]
+
+    seen: list[str] = []
+    params: dict[str, str | int] = {"limit": 4}
+    for _ in range(10):
+        body = client.get("/ideas", params=params).json()
+        seen += [i["id"] for i in body["items"]]
+        if body["nextCursor"] is None:
+            break
+        params = {"limit": 4, "cursor": body["nextCursor"]}
+
+    ranked = sorted(made, key=lambda i: (i.vote_count, i.created_at, i.id), reverse=True)
+    assert seen == [i.id for i in ranked]

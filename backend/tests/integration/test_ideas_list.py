@@ -488,3 +488,112 @@ def test_tc045_voting_twice_with_the_same_user_counts_once(
 
     assert second.status_code == 409, second.text
     assert _count_of(client, idea_id) == 1
+
+
+# US-007: the board loads in pages.
+
+
+def _big_board(client: TestClient, db_session: Session) -> list[str]:
+    """120 ideas, Idea 001 to Idea 120, posted in that order (Idea 120 the newest).
+
+    Idea 001 to 010 have 3 votes, Idea 011 to 020 have 2 votes, the rest have none.
+    Returns the titles in the ranking the board must show: votes high to low, newest first.
+    """
+    heads = _voters(client, db_session, 3)
+    for number in range(1, 121):
+        votes = 3 if number <= 10 else 2 if number <= 20 else 0
+        _post_with_votes(client, heads[0], heads, f"Idea {number:03d}", votes)
+    by_votes = {3: [], 2: [], 0: []}
+    for number in range(120, 0, -1):
+        votes = 3 if number <= 10 else 2 if number <= 20 else 0
+        by_votes[votes].append(f"Idea {number:03d}")
+    return by_votes[3] + by_votes[2] + by_votes[0]
+
+
+def test_tc047_first_page_holds_only_part_of_a_large_board_and_points_to_a_next_page(
+    client: TestClient, db_session: Session
+) -> None:
+    _big_board(client, db_session)
+
+    first = client.get("/ideas")
+
+    assert first.status_code == 200, first.text
+    first_body = first.json()
+    first_items = _items(first_body)
+    assert 0 < len(first_items) < 120
+    next_cursor = first_body.get("nextCursor")
+    assert next_cursor, "The first page does not point to a next page"
+
+    second = client.get("/ideas", params={"cursor": next_cursor})
+
+    assert second.status_code == 200, second.text
+    second_items = _items(second.json())
+    assert second_items, "The next page is empty"
+    first_ids = {item["id"] for item in first_items}
+    second_ids = {item["id"] for item in second_items}
+    assert second_ids != first_ids
+    assert not first_ids & second_ids
+
+
+def test_tc048_small_board_fits_on_one_page_with_no_further_page(
+    client: TestClient, db_session: Session
+) -> None:
+    heads = _voters(client, db_session, 1)
+    for number in range(1, 6):
+        _post_idea(client, heads[0], f"Small {number}", f"Description of Small {number}")
+
+    response = client.get("/ideas")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    items = _items(body)
+    assert len(items) == 5
+    assert sorted(item["title"] for item in items) == [f"Small {number}" for number in range(1, 6)]
+    assert body.get("nextCursor") is None
+
+
+def test_tc051_order_continues_from_page_1_to_page_2_with_no_repeat_or_gap(
+    client: TestClient, db_session: Session
+) -> None:
+    expected = _big_board(client, db_session)
+
+    first = client.get("/ideas")
+
+    assert first.status_code == 200, first.text
+    first_body = first.json()
+    first_items = _items(first_body)
+    first_titles = [item["title"] for item in first_items]
+    assert 0 < len(first_titles) < 120
+    assert first_titles == expected[: len(first_titles)]
+    counts = [item["voteCount"] for item in first_items]
+    assert counts == sorted(counts, reverse=True)
+    next_cursor = first_body.get("nextCursor")
+    assert next_cursor, "The first page does not point to a next page"
+
+    second = client.get("/ideas", params={"cursor": next_cursor})
+
+    assert second.status_code == 200, second.text
+    second_items = _items(second.json())
+    second_titles = [item["title"] for item in second_items]
+    assert second_titles
+    start = len(first_titles)
+    assert second_titles == expected[start : start + len(second_titles)]
+    assert second_titles[0] == expected[start]
+    assert not set(first_titles) & set(second_titles)
+
+
+def test_tc052_ideas_with_equal_votes_stay_in_a_stable_order_across_all_pages(
+    client: TestClient, db_session: Session
+) -> None:
+    heads = _voters(client, db_session, 1)
+    for number in range(1, 41):
+        _post_idea(client, heads[0], f"Tie {number:02d}", f"Description of Tie {number:02d}")
+
+    items, sizes = _all_pages(client, 15)
+
+    assert len(sizes) > 1
+    assert all(item["voteCount"] == 0 for item in items)
+    titles = [item["title"] for item in items]
+    assert titles[0] == "Tie 40"
+    assert len(titles) == len(set(titles)), "An idea is repeated across pages"
+    assert titles == [f"Tie {number:02d}" for number in range(40, 0, -1)]

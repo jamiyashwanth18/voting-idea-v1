@@ -73,6 +73,8 @@ export default function Screen() {
   const navigate = useNavigate();
   const [ideas, setIdeas] = React.useState([]);
   const [nextCursor, setNextCursor] = React.useState(null);
+  const [pages, setPages] = React.useState([{ cursor: null, start: 0 }]);
+  const [pageIndex, setPageIndex] = React.useState(0);
   const [myVotes, setMyVotes] = React.useState([]);
   const [viewer, setViewer] = React.useState(() =>
     getSessionToken() !== null ? "member" : "visitor",
@@ -119,29 +121,38 @@ export default function Screen() {
       setIdeas(data.items.map(toIdea));
       setMyVotes(data.items.filter((i) => i.hasVoted).map((i) => i.id));
       setNextCursor(data.nextCursor ?? null);
+      setPages([{ cursor: null, start: 0 }]);
+      setPageIndex(0);
       setStatus("ready");
     } catch {
       if (id === requestId.current) setStatus("error");
     }
   }
 
-  // The next page continues the ranking from the cursor of the last one.
-  async function loadMore() {
-    if (!nextCursor || loadingMore) return;
+  // One page is shown at a time. The next page continues the ranking from the cursor of this
+  // one; the previous page is fetched again from the cursor it was first opened with.
+  async function goToPage(target) {
+    if (loadingMore || target < 0) return;
+    if (target > pageIndex && !nextCursor) return;
+    const entry =
+      target > pageIndex
+        ? { cursor: nextCursor, start: pages[pageIndex].start + ideas.length }
+        : pages[target];
     const id = requestId.current;
     setLoadingMore(true);
     try {
-      const data = await fetchPage(nextCursor);
+      const data = await fetchPage(entry.cursor);
       if (id !== requestId.current) return;
-      setIdeas((prev) => {
-        const seen = new Set(prev.map((i) => i.id));
-        return [...prev, ...data.items.map(toIdea).filter((i) => !seen.has(i.id))];
-      });
-      setMyVotes((prev) => [...prev, ...data.items.filter((i) => i.hasVoted).map((i) => i.id)]);
+      setIdeas(data.items.map(toIdea));
+      setMyVotes((prev) => [
+        ...new Set([...prev, ...data.items.filter((i) => i.hasVoted).map((i) => i.id)]),
+      ]);
       setNextCursor(data.nextCursor ?? null);
+      setPages([...pages.slice(0, target), entry]);
+      setPageIndex(target);
     } catch {
       if (id === requestId.current) {
-        setNotice("We couldn’t load more ideas. Check your connection and try again.");
+        setNotice("We couldn’t load that page of ideas. Check your connection and try again.");
       }
     } finally {
       setLoadingMore(false);
@@ -237,7 +248,7 @@ export default function Screen() {
   const css = CSS.replace("__H__", brand.fontHeading).replace("__B__", brand.fontBody);
 
   function Ticket({ idea, index }) {
-    const rank = index + 1;
+    const rank = pages[pageIndex].start + index + 1;
     const voted = member && myVotes.includes(idea.id);
     const blocked = member && limited && !voted;
     return (
@@ -604,17 +615,37 @@ export default function Screen() {
                 ))}
               </ol>
 
-              {nextCursor ? (
-                <div style={{ display: "flex", justifyContent: "center" }}>
+              {pageIndex > 0 || nextCursor ? (
+                <nav
+                  aria-label="Board pages"
+                  style={{
+                    display: "flex",
+                    justifyContent: "center",
+                    alignItems: "center",
+                    gap: 12,
+                    flexWrap: "wrap",
+                  }}
+                >
                   <button
                     type="button"
                     className="ib-btn"
-                    onClick={loadMore}
-                    disabled={loadingMore}
+                    onClick={() => goToPage(pageIndex - 1)}
+                    disabled={loadingMore || pageIndex === 0}
                   >
-                    {loadingMore ? "Loading…" : "Load more ideas"}
+                    Previous page
                   </button>
-                </div>
+                  <span className="ib-small ib-muted">
+                    {loadingMore ? "Loading…" : "Page " + (pageIndex + 1)}
+                  </span>
+                  <button
+                    type="button"
+                    className="ib-btn"
+                    onClick={() => goToPage(pageIndex + 1)}
+                    disabled={loadingMore || !nextCursor}
+                  >
+                    Next page
+                  </button>
+                </nav>
               ) : null}
             </>
           )}

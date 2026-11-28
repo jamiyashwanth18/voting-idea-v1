@@ -54,25 +54,67 @@ describe("Board public list", () => {
     expect(screen.getByLabelText("Loading ideas")).toBeInTheDocument();
   });
 
-  it("[NFR-010] loads the next page from the cursor and keeps the ranking order", async () => {
+  it("[AC-017] shows only the first page, with a way to move to the next page", async () => {
+    get.mockResolvedValueOnce({ data: { items: [idea(1), idea(2)], nextCursor: "cursor-2" } });
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith("/ideas", {
+      params: { query: expect.not.objectContaining({ cursor: expect.anything() }) },
+    });
+    expect(screen.queryByText("Idea title 3")).toBeNull();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  });
+
+  it("[AC-017] requests the next page from the cursor and shows only that page", async () => {
     get.mockResolvedValueOnce({ data: { items: [idea(1), idea(2)], nextCursor: "cursor-2" } });
     get.mockResolvedValueOnce({ data: { items: [idea(3), idea(4)], nextCursor: null } });
     renderScreen();
     await screen.findByText("Idea title 1");
-    fireEvent.click(screen.getByRole("button", { name: "Load more ideas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     expect(await screen.findByText("Idea title 4")).toBeInTheDocument();
     expect(get).toHaveBeenLastCalledWith("/ideas", {
       params: { query: expect.objectContaining({ cursor: "cursor-2" }) },
     });
-    const titles = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(titles).toEqual(["Idea title 1", "Idea title 2", "Idea title 3", "Idea title 4"]);
-    expect(screen.queryByRole("button", { name: "Load more ideas" })).toBeNull();
+    expect(titles()).toEqual(["Idea title 3", "Idea title 4"]);
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeEnabled();
   });
 
-  it("[NFR-010] shows no load more button on the last page", async () => {
+  it("[AC-017] shows no page controls when everything fits on one page", async () => {
     renderScreen();
     await screen.findByText("Idea title 1");
-    expect(screen.queryByRole("button", { name: "Load more ideas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Previous page" })).toBeNull();
+  });
+
+  it("[AC-018] goes back to the previous page and shows its ideas again", async () => {
+    get.mockResolvedValueOnce({ data: { items: [idea(1), idea(2)], nextCursor: "cursor-2" } });
+    get.mockResolvedValueOnce({ data: { items: [idea(3), idea(4)], nextCursor: null } });
+    get.mockResolvedValueOnce({ data: { items: [idea(1), idea(2)], nextCursor: "cursor-2" } });
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByText("Idea title 3");
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    await screen.findByText("Idea title 1");
+    expect(titles()).toEqual(["Idea title 1", "Idea title 2"]);
+    expect(get).toHaveBeenCalledTimes(3);
+    expect(get).toHaveBeenLastCalledWith("/ideas", {
+      params: { query: expect.not.objectContaining({ cursor: expect.anything() }) },
+    });
+    expect(screen.getByRole("button", { name: "Next page" })).toBeEnabled();
+  });
+
+  it("[AC-017] keeps the current page and says so when the next page cannot be loaded", async () => {
+    get.mockResolvedValueOnce({ data: { items: [idea(1), idea(2)], nextCursor: "cursor-2" } });
+    get.mockRejectedValueOnce(new Error("offline"));
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText(/couldn’t load that page/)).toBeInTheDocument();
+    expect(titles()).toEqual(["Idea title 1", "Idea title 2"]);
   });
 
   it("[AC-011] invites users to post the first idea when there are none", async () => {
@@ -147,15 +189,19 @@ describe("Board ranking", () => {
     expect(titles()).toEqual(["Idea title 2", "Idea title 1"]);
   });
 
-  it("[AC-012] keeps the ranking continuous across pages and shows no idea twice", async () => {
+  it("[AC-018] numbers the ranking continuously across pages", async () => {
     get.mockResolvedValueOnce({ data: { items: [idea(1, 9), idea(2, 8)], nextCursor: "c" } });
-    get.mockResolvedValueOnce({ data: { items: [idea(2, 8), idea(3, 7)], nextCursor: null } });
+    get.mockResolvedValueOnce({ data: { items: [idea(3, 7), idea(4, 6)], nextCursor: "d" } });
     renderScreen();
     await screen.findByText("Idea title 1");
-    fireEvent.click(screen.getByRole("button", { name: "Load more ideas" }));
+    expect(screen.getByText("#1").closest("li")).toHaveTextContent("Idea title 1");
+    expect(screen.getByText("#2").closest("li")).toHaveTextContent("Idea title 2");
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     await screen.findByText("Idea title 3");
-    expect(titles()).toEqual(["Idea title 1", "Idea title 2", "Idea title 3"]);
+    expect(titles()).toEqual(["Idea title 3", "Idea title 4"]);
     expect(screen.getByText("#3").closest("li")).toHaveTextContent("Idea title 3");
+    expect(screen.getByText("#4").closest("li")).toHaveTextContent("Idea title 4");
+    expect(screen.queryByText("#1")).toBeNull();
   });
 
   it("[AC-014] fetches fresh data when the board is refreshed, so a new vote moves the idea", async () => {
