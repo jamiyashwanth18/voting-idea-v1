@@ -5,6 +5,8 @@ import React from "react";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
+import { setSessionToken } from "@/lib/api";
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Check } = Icons;
@@ -42,7 +44,8 @@ export default function Screen() {
   const passwordRef = React.useRef(null);
   const alertRef = React.useRef(null);
   const headingRef = React.useRef(null);
-  const timerRef = React.useRef(null);
+  const mounted = React.useRef(true);
+  const [loggedInEmail, setLoggedInEmail] = React.useState("");
 
   const EASE = "cubic-bezier(0.6, 0, 0.2, 1)";
   const fg = brand.primaryColor;
@@ -53,7 +56,10 @@ export default function Screen() {
   const hairline = "color-mix(in srgb, " + fg + " 28%, " + bg + ")";
 
   React.useEffect(() => {
-    return () => clearTimeout(timerRef.current);
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
   }, []);
 
   // Rate-limit window counts down, then the client may try again (AC-034).
@@ -78,7 +84,7 @@ export default function Screen() {
   const locked = lockRemaining > 0;
   const submitting = status === "submitting";
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     if (locked || submitting) return;
 
@@ -100,27 +106,44 @@ export default function Screen() {
     }
 
     setStatus("submitting");
-    timerRef.current = setTimeout(() => {
-      // Prototype check: a password of 8+ characters is accepted.
-      const ok = password.length >= 8;
-      if (ok) {
-        setPendingAtLogin(pending);
-        setStatus("success");
-        setFailures(0);
-        return;
-      }
+    let result;
+    try {
+      result = await api.POST("/auth/login", { body: { email: trimmed, password } });
+    } catch {
+      result = null;
+    }
+    if (!mounted.current) return;
+    if (result && result.data) {
+      setSessionToken(result.data.token);
+      setLoggedInEmail(result.data.user.email);
+      setPassword("");
+      setPendingAtLogin(pending);
+      setStatus("success");
+      setFailures(0);
+      return;
+    }
+    setStatus("idle");
+    setPassword("");
+    const code = result && result.response ? result.response.status : 0;
+    if (code === 429) {
+      setLockRemaining(LOCK_SECONDS);
+      setFormError(null);
+      return;
+    }
+    if (code === 401) {
+      // One message for a wrong password and an unknown email: it never says which.
       const next = failures + 1;
       setFailures(next);
-      setPassword("");
-      setStatus("idle");
       if (next >= MAX_ATTEMPTS) {
         setLockRemaining(LOCK_SECONDS);
         setFormError(null);
-      } else {
-        setFormError("That email and password don't match an account. Check both and try again.");
-        setTimeout(() => alertRef.current && alertRef.current.focus(), 0);
+        return;
       }
-    }, 700);
+      setFormError("That email and password don't match an account. Check both and try again.");
+    } else {
+      setFormError("We couldn't log you in. Check your connection and try again.");
+    }
+    setTimeout(() => alertRef.current && alertRef.current.focus(), 0);
   }
 
   const attemptsLeft = MAX_ATTEMPTS - failures;
@@ -409,7 +432,7 @@ export default function Screen() {
                     lineHeight: 1.2,
                   }}
                 >
-                  Logged in as {email.trim()}
+                  Logged in as {loggedInEmail}
                 </h2>
                 <p style={{ fontSize: 17, marginTop: 6, color: soft }}>
                   {pendingAtLogin

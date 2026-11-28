@@ -5,6 +5,8 @@ generated route returns until it has been implemented. Every model is an ApiMode
 so its JSON uses camelCase names (app/api_model.py).
 """
 
+from datetime import datetime
+
 from pydantic import Field
 
 from app.api_model import ApiModel
@@ -56,3 +58,22 @@ class UserRead(ApiModel):
 class SignupResponse(ApiModel):
     token: str
     user: UserRead
+
+
+class LoginRequest(ApiModel):
+    email: str = Field(min_length=1, max_length=255, description="Email, any letter case.")
+    password: str = Field(min_length=1, max_length=72, description="Plain password.")
+
+
+class LoginResponse(ApiModel):
+    # "token", not "access_token": one word reads the same in camelCase, and it is a name
+    # the platform's smoke check looks for.
+    token: str
+    user: UserRead
+    expires_at: datetime = Field(description="When the session reaches its maximum lifetime.")
+
+
+class CurrentUser(ApiModel):
+    id: str
+    email: str
+    role: str

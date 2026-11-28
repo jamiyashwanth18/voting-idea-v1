@@ -24,6 +24,18 @@ RATE_LIMITED = ApiError(
     HTTPStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many attempts. Try again later."
 )
 
+# Log in
+INVALID_CREDENTIALS = ApiError(
+    HTTPStatus.UNAUTHORIZED,
+    "INVALID_CREDENTIALS",
+    "Wrong email or password.",
+)
+NOT_AUTHENTICATED = ApiError(
+    HTTPStatus.UNAUTHORIZED,
+    "NOT_AUTHENTICATED",
+    "Your session has ended. Log in again.",
+)
+
 
 class ApiException(Exception):
     """Raised by a route; the app turns it into {"code", "message"} with the error's status."""

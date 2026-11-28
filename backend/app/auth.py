@@ -18,15 +18,15 @@ from uuid import uuid4
 
 import bcrypt
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api_model import ApiModel
+from app import errors
 from app.database import get_db
-from app.models import User
+from app.models import User, UserSession
 
 ADMIN_ROLE = "admin"
 USER_ROLE = "user"
@@ -40,25 +40,6 @@ _bearer = HTTPBearer(auto_error=False)
 _KEY_COLUMN = User.__mapper__.primary_key[0]
 _KEY = User.__mapper__.get_property_by_column(_KEY_COLUMN).key
 
-router = APIRouter(prefix="/auth", tags=["Auth"])
-
-
-class LoginRequest(ApiModel):
-    email: str
-    password: str
-
-
-class LoginResponse(ApiModel):
-    # "token", not "access_token": one word reads the same in camelCase, and it is a name
-    # the platform's smoke check looks for.
-    token: str
-
-
-class CurrentUser(ApiModel):
-    id: str
-    email: str
-    role: str
-
 
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
@@ -69,6 +50,9 @@ def verify_password(password: str, hashed: str) -> bool:
         return bcrypt.checkpw(password.encode(), hashed.encode())
     except ValueError:  # not a bcrypt hash
         return False
+
+
+_DUMMY_HASH = hash_password(secrets.token_urlsafe(8))
 
 
 class EmailInUse(Exception):
@@ -125,51 +109,78 @@ def signup_user(session: Session, *, email: str, password: str) -> User:
     return user
 
 
-def issue_token(user: User) -> str:
+def _aware(moment: datetime) -> datetime:
+    """The moment with a time zone; a database that drops it (SQLite) stores UTC."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def authenticate(session: Session, email: str, password: str) -> User | None:
+    """The user for a correct email and password, else None, for either failure alike.
+
+    An unknown email still pays for one password check, so the time taken does not tell
+    whether the email has an account.
+    """
+    user = find_user(session, email.strip())
+    if user is None:
+        verify_password(password, _DUMMY_HASH)
+        return None
+    return user if verify_password(password, user.password_hash or "") else None
+
+
+def start_session(
+    session: Session, user: User, lifetime: timedelta = TOKEN_LIFETIME
+) -> UserSession:
+    """Record a new login that ends `lifetime` from now."""
     now = datetime.now(UTC)
+    user_session = UserSession(
+        id=str(uuid4()), user_id=user_key(user), created_at=now, expires_at=now + lifetime
+    )
+    session.add(user_session)
+    session.flush()
+    return user_session
+
+
+def issue_token(user: User, user_session: UserSession) -> str:
+    """A signed token bound to one session, valid no longer than that session."""
     claims = {
-        "sub": str(getattr(user, _KEY)),
+        "sub": user_key(user),
+        "sid": user_session.id,
         "role": user.role,
-        "iat": now,
-        "exp": now + TOKEN_LIFETIME,
+        "iat": _aware(user_session.created_at),
+        "exp": _aware(user_session.expires_at),
     }
     return jwt.encode(claims, _SECRET, algorithm=_ALGORITHM)
 
 
-def _refused() -> HTTPException:
-    return HTTPException(
-        status.HTTP_401_UNAUTHORIZED,
-        "Sign in first.",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+def _refused() -> errors.ApiException:
+    return errors.ApiException(errors.NOT_AUTHENTICATED)
 
 
 def current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     session: Annotated[Session, Depends(get_db)],
 ) -> User:
-    """The signed-in user. Add `Depends(current_user)` to any route that needs one."""
+    """The signed-in user. Add `Depends(current_user)` to any route that needs one.
+
+    Refused when there is no token, the token is bad or past its expiry, or its session
+    is gone or past its maximum lifetime: the session row is checked on every request.
+    """
     if credentials is None:
         raise _refused()
     try:
         claims = jwt.decode(credentials.credentials, _SECRET, algorithms=[_ALGORITHM])
         key = _KEY_COLUMN.type.python_type(claims["sub"])
+        session_id = str(claims["sid"])
     except (jwt.PyJWTError, KeyError, TypeError, ValueError):
         raise _refused() from None
+    user_session = session.get(UserSession, session_id)
+    if (
+        user_session is None
+        or user_session.user_id != str(key)
+        or _aware(user_session.expires_at) <= datetime.now(UTC)
+    ):
+        raise _refused()
     user = session.get(User, key)
     if user is None:
         raise _refused()
     return user
-
-
-@router.post("/login")
-def login(body: LoginRequest, session: Annotated[Session, Depends(get_db)]) -> LoginResponse:
-    user = find_user(session, body.email.strip())
-    if user is None or not verify_password(body.password, user.password_hash or ""):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password.")
-    return LoginResponse(token=issue_token(user))
-
-
-@router.get("/me")
-def me(user: Annotated[User, Depends(current_user)]) -> CurrentUser:
-    return CurrentUser(id=str(getattr(user, _KEY)), email=user.email, role=user.role)
