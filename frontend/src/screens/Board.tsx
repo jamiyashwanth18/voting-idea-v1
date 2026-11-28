@@ -14,162 +14,18 @@ const { Empty } = UI;
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Check, Calendar } = Icons;
 
-const NOW = new Date("2026-11-28T09:00:00Z");
-const PAGE_SIZE = 5;
-const ME = 7;
-const ME_EMAIL = "noor.haddad@example.com";
+const PAGE_SIZE = 20;
 const VOTE_LIMIT = 5;
 const WINDOW_MS = 10000;
 
-const SEED_IDEAS = [
-  {
-    id: 1,
-    author_id: 31,
-    title: "Offline mode that syncs when you reconnect",
-    description:
-      "Let me keep working on the train or in a basement office. Changes should queue locally and merge quietly once the connection comes back, with a clear note when something conflicts.",
-    vote_count: 87,
-    created_at: "2026-08-02T10:12:00Z",
-  },
-  {
-    id: 2,
-    author_id: 12,
-    title: "Keyboard shortcuts for everything",
-    description:
-      "A single question-mark overlay listing every shortcut, and the same keys working on every screen. Power users will thank you.",
-    vote_count: 64,
-    created_at: "2026-08-27T14:30:00Z",
-  },
-  {
-    id: 3,
-    author_id: 44,
-    title: "A public roadmap page, grouped by status",
-    description:
-      "Planned, in progress, shipped. Link each card back to the idea that started it so the people who voted can see what happened.",
-    vote_count: 64,
-    created_at: "2026-09-11T08:05:00Z",
-  },
-  {
-    id: 4,
-    author_id: 7,
-    title: "CSV export of all your own data",
-    description:
-      "One button that downloads everything tied to my account as plain CSV files. No lock-in, no support ticket.",
-    vote_count: 41,
-    created_at: "2026-09-19T17:48:00Z",
-  },
-  {
-    id: 5,
-    author_id: 58,
-    title: "A dark theme that follows the system setting",
-    description:
-      "Respect the operating system preference by default, with a manual override for people who like their evenings bright.",
-    vote_count: 39,
-    created_at: "2026-10-04T21:20:00Z",
-  },
-  {
-    id: 6,
-    author_id: 23,
-    title: "Saved filters that live in the URL",
-    description:
-      "If I can paste a link to a filtered view into chat and my teammate sees exactly the same list, I will stop sending screenshots.",
-    vote_count: 27,
-    created_at: "2026-10-22T11:02:00Z",
-  },
-  {
-    id: 7,
-    author_id: 19,
-    title: "Read-only share links",
-    description:
-      "Hand a stakeholder a link that shows the board without letting them change anything or needing an account.",
-    vote_count: 22,
-    created_at: "2026-10-30T09:41:00Z",
-  },
-  {
-    id: 8,
-    author_id: 66,
-    title: "Bulk import from a spreadsheet",
-    description:
-      "Drop in a sheet with a title column and a description column and get a preview before anything is created.",
-    vote_count: 22,
-    created_at: "2026-11-09T15:15:00Z",
-  },
-  {
-    id: 9,
-    author_id: 37,
-    title: "Calendar view for due dates",
-    description:
-      "A month grid that shows what lands when, so Friday pile-ups are visible on Monday.",
-    vote_count: 18,
-    created_at: "2026-11-12T13:27:00Z",
-  },
-  {
-    id: 10,
-    author_id: 52,
-    title: "A smaller default font size on desktop",
-    description:
-      "The current text is generous on a laptop. A denser default would fit twice as many rows without scrolling.",
-    vote_count: 11,
-    created_at: "2026-11-19T07:58:00Z",
-  },
-  {
-    id: 11,
-    author_id: 28,
-    title: "Post to Slack when an idea passes 50 votes",
-    description:
-      "A quiet one-line message in a channel of our choosing, once, the moment an idea crosses the line.",
-    vote_count: 9,
-    created_at: "2026-11-21T16:33:00Z",
-  },
-  {
-    id: 12,
-    author_id: 71,
-    title: "A colour-blind safe palette for charts",
-    description:
-      "Pair every colour with a pattern or label so the charts read the same for everyone on the team.",
-    vote_count: 6,
-    created_at: "2026-11-24T12:09:00Z",
-  },
-  {
-    id: 13,
-    author_id: 7,
-    title: "A printable one-page summary of the top ideas",
-    description:
-      "Our monthly planning meeting is still on paper. One tidy A4 page with the top ten would help.",
-    vote_count: 3,
-    created_at: "2026-11-26T16:40:00Z",
-  },
-  {
-    id: 14,
-    author_id: 40,
-    title: "Rename “ideas” to “proposals”",
-    description:
-      "Ideas sounds casual; proposals sounds like something a manager will read. Worth a vote to see if others agree.",
-    vote_count: 0,
-    created_at: "2026-11-27T20:14:00Z",
-  },
-];
-
-const INITIAL_MY_VOTES = [2, 5, 9];
-
-function compare(a, b) {
-  if (b.vote_count !== a.vote_count) return b.vote_count - a.vote_count;
-  return new Date(b.created_at) - new Date(a.created_at);
-}
-
 function ago(iso) {
-  const diff = NOW - new Date(iso);
+  const diff = Date.now() - new Date(iso);
   const h = Math.floor(diff / 3600000);
   if (h < 1) return "just now";
   if (h < 24) return h + (h === 1 ? " hour ago" : " hours ago");
   const d = Math.floor(h / 24);
   if (d < 31) return d + (d === 1 ? " day ago" : " days ago");
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
-
-function authorLabel(id) {
-  if (id === ME) return "You";
-  return "Member #" + String(((id * 173) % 9000) + 1000);
 }
 
 const CSS = `
@@ -216,14 +72,14 @@ const CSS = `
 
 export default function Screen() {
   const navigate = useNavigate();
-  const [ideas, setIdeas] = React.useState(SEED_IDEAS);
-  const [myVotes, setMyVotes] = React.useState(INITIAL_MY_VOTES);
+  const [ideas, setIdeas] = React.useState([]);
+  const [nextCursor, setNextCursor] = React.useState(null);
+  const [myVotes, setMyVotes] = React.useState([]);
   const [viewer, setViewer] = React.useState(() =>
     getSessionToken() !== null ? "member" : "visitor",
   );
-  const [dataMode, setDataMode] = React.useState("live");
-  const [page, setPage] = React.useState(1);
-  const [loading, setLoading] = React.useState(false);
+  const [status, setStatus] = React.useState("loading");
+  const [loadingMore, setLoadingMore] = React.useState(false);
   const [promptId, setPromptId] = React.useState(null);
   const [notice, setNotice] = React.useState("");
   const [flashId, setFlashId] = React.useState(null);
@@ -231,23 +87,68 @@ export default function Screen() {
   const [clock, setClock] = React.useState(Date.now());
   const stamps = React.useRef([]);
   const promptRef = React.useRef(null);
+  const requestId = React.useRef(0);
 
   const member = viewer === "member";
   const limited = limitedUntil > clock;
 
-  const sorted = React.useMemo(() => [...ideas].sort(compare), [ideas]);
-  const visible = dataMode === "live" ? sorted : [];
-  const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
-  const current = Math.min(page, pages);
-  const start = (current - 1) * PAGE_SIZE;
-  const slice = visible.slice(start, start + PAGE_SIZE);
-  const totalVotes = ideas.reduce((n, i) => n + i.vote_count, 0);
+  function toIdea(item) {
+    return {
+      id: item.id,
+      title: item.title,
+      description: item.description,
+      vote_count: item.voteCount,
+      created_at: item.createdAt,
+    };
+  }
 
+  async function fetchPage(cursor) {
+    const query = cursor ? { limit: PAGE_SIZE, cursor } : { limit: PAGE_SIZE };
+    const { data } = await api.GET("/ideas", { params: { query } });
+    if (!data) throw new Error("The ideas could not be loaded");
+    return data;
+  }
+
+  // The first page: the board as the server ranks it. No login is needed to read it.
+  async function loadFirst() {
+    const id = ++requestId.current;
+    setStatus("loading");
+    try {
+      const data = await fetchPage(null);
+      if (id !== requestId.current) return;
+      setIdeas(data.items.map(toIdea));
+      setMyVotes(data.items.filter((i) => i.hasVoted).map((i) => i.id));
+      setNextCursor(data.nextCursor ?? null);
+      setStatus("ready");
+    } catch {
+      if (id === requestId.current) setStatus("error");
+    }
+  }
+
+  // The next page continues the ranking from the cursor of the last one.
+  async function loadMore() {
+    if (!nextCursor || loadingMore) return;
+    const id = requestId.current;
+    setLoadingMore(true);
+    try {
+      const data = await fetchPage(nextCursor);
+      if (id !== requestId.current) return;
+      setIdeas((prev) => [...prev, ...data.items.map(toIdea)]);
+      setMyVotes((prev) => [...prev, ...data.items.filter((i) => i.hasVoted).map((i) => i.id)]);
+      setNextCursor(data.nextCursor ?? null);
+    } catch {
+      if (id === requestId.current) {
+        setNotice("We couldn’t load more ideas. Check your connection and try again.");
+      }
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  // Load again when the viewer changes: a member's list says which ideas they voted for.
   React.useEffect(() => {
-    if (!loading) return undefined;
-    const t = setTimeout(() => setLoading(false), 800);
-    return () => clearTimeout(t);
-  }, [loading]);
+    loadFirst();
+  }, [viewer]);
 
   React.useEffect(() => {
     if (!limitedUntil) return undefined;
@@ -262,12 +163,6 @@ export default function Screen() {
   React.useEffect(() => {
     if (promptId !== null && promptRef.current) promptRef.current.focus();
   }, [promptId]);
-
-  function changeViewer(key) {
-    setViewer(key);
-    setPromptId(null);
-    setNotice(key === "member" ? "Logged in as " + ME_EMAIL + ". You can vote now." : "");
-  }
 
   // The session token is the truth: a login, a log out or an expired session changes it,
   // and the board follows. A vote or post after the session ended then asks to log in.
@@ -292,23 +187,6 @@ export default function Screen() {
     setNotice("You are logged out. Your session on this device has ended.");
   }
 
-  function changeData(key) {
-    setDataMode(key);
-    setPage(1);
-    setPromptId(null);
-    if (key === "live") setLoading(true);
-  }
-
-  function retry() {
-    setDataMode("live");
-    setLoading(true);
-  }
-
-  function goPage(p) {
-    setPage(Math.min(Math.max(1, p), pages));
-    setPromptId(null);
-  }
-
   function vote(idea) {
     if (!member || getSessionToken() === null) {
       setViewer("visitor");
@@ -331,19 +209,10 @@ export default function Screen() {
       return;
     }
     stamps.current = [...recent, now];
-    const next = ideas.map((i) => (i.id === idea.id ? { ...i, vote_count: i.vote_count + 1 } : i));
-    const rank = [...next].sort(compare).findIndex((i) => i.id === idea.id) + 1;
-    const newPage = Math.ceil(rank / PAGE_SIZE);
-    setIdeas(next);
+    setIdeas(ideas.map((i) => (i.id === idea.id ? { ...i, vote_count: i.vote_count + 1 } : i)));
     setMyVotes([...myVotes, idea.id]);
     setFlashId(idea.id);
-    setNotice(
-      "Vote counted for “" +
-        idea.title +
-        "”. It is now ranked #" +
-        rank +
-        (newPage !== current ? ", on page " + newPage + "." : "."),
-    );
+    setNotice("Vote counted for “" + idea.title + "”.");
   }
 
   const secondsLeft = Math.max(1, Math.ceil((limitedUntil - clock) / 1000));
@@ -362,9 +231,8 @@ export default function Screen() {
   const css = CSS.replace("__H__", brand.fontHeading).replace("__B__", brand.fontBody);
 
   function Ticket({ idea, index }) {
-    const rank = start + index + 1;
+    const rank = index + 1;
     const voted = member && myVotes.includes(idea.id);
-    const mine = idea.author_id === ME && member;
     const blocked = member && limited && !voted;
     return (
       <li style={{ listStyle: "none", animationDelay: index * 60 + "ms" }} className="contents">
@@ -427,10 +295,7 @@ export default function Screen() {
               style={{ display: "flex", flexWrap: "wrap", gap: "6px 12px", alignItems: "center" }}
             >
               <span style={{ fontWeight: 700, color: "var(--brand-fg)" }}>#{rank}</span>
-              <span>{authorLabel(idea.author_id)}</span>
-              <span aria-hidden="true">·</span>
               <time dateTime={idea.created_at}>{ago(idea.created_at)}</time>
-              {mine ? <span className="ib-pill ib-pill-solid">Your idea</span> : null}
             </div>
             <h3 className="ib-h" style={{ fontSize: 21, lineHeight: 1.2 }}>
               {idea.title}
@@ -494,47 +359,6 @@ export default function Screen() {
     <div className="ib-root" style={rootStyle}>
       <style>{css}</style>
       <div className="ib-wrap">
-        {/* Prototype preview controls */}
-        <section
-          aria-label="Prototype preview controls"
-          style={{
-            border: "1px dashed var(--brand-fg-muted)",
-            borderRadius: 28,
-            padding: "12px 18px",
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "12px 24px",
-          }}
-        >
-          <div className="ib-tabs-wrap" role="group" aria-labelledby="pv-viewer">
-            <div id="pv-viewer" className="ib-small ib-muted" style={{ marginBottom: 6 }}>
-              Prototype: view as
-            </div>
-            <UI.Tabs
-              tabs={[
-                { key: "visitor", label: "Visitor" },
-                { key: "member", label: "Logged-in member" },
-              ]}
-              active={viewer}
-              onChange={changeViewer}
-            />
-          </div>
-          <div className="ib-tabs-wrap" role="group" aria-labelledby="pv-data">
-            <div id="pv-data" className="ib-small ib-muted" style={{ marginBottom: 6 }}>
-              Prototype: board state
-            </div>
-            <UI.Tabs
-              tabs={[
-                { key: "live", label: "Ideas" },
-                { key: "empty", label: "Empty" },
-                { key: "offline", label: "Offline" },
-              ]}
-              active={dataMode}
-              onChange={changeData}
-            />
-          </div>
-        </section>
-
         {/* Header: session */}
         <header style={{ display: "flex", flexDirection: "column", gap: 24 }}>
           <div
@@ -555,7 +379,7 @@ export default function Screen() {
                   {member ? "Logged in" : "Browsing as a visitor"}
                 </div>
                 <div className="ib-small ib-muted" style={{ overflowWrap: "anywhere" }}>
-                  {member ? ME_EMAIL : "No account needed to read. Log in to vote."}
+                  {member ? "You can vote on ideas." : "No account needed to read. Log in to vote."}
                 </div>
               </div>
             </div>
@@ -579,7 +403,7 @@ export default function Screen() {
 
           <div style={{ display: "flex", flexDirection: "column", gap: 16, padding: "0 6px" }}>
             <span className="ib-pill" style={{ alignSelf: "flex-start" }}>
-              Open board · {ideas.length} ideas
+              Open board
             </span>
             <h1 className="ib-h ib-hero-title" style={{ fontSize: 63, lineHeight: 1 }}>
               The idea board
@@ -607,40 +431,6 @@ export default function Screen() {
           </div>
         </header>
 
-        {/* Stats */}
-        <dl
-          className="ib-grid3"
-          style={{ margin: 0, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}
-        >
-          {[
-            {
-              k: "Ideas on the board",
-              v: dataMode === "live" ? ideas.length : 0,
-              h: "ranked by votes",
-            },
-            {
-              k: "Votes cast",
-              v: dataMode === "live" ? totalVotes : 0,
-              h: "one per member per idea",
-            },
-            {
-              k: "Your votes",
-              v: member ? myVotes.length : "–",
-              h: member ? "permanent, no un-voting" : "log in to start voting",
-            },
-          ].map((s) => (
-            <div key={s.k} className="ib-card" style={{ padding: "18px 24px" }}>
-              <dt className="ib-small ib-muted">{s.k}</dt>
-              <dd style={{ margin: 0 }}>
-                <div className="ib-h" style={{ fontSize: 21, lineHeight: 1.3 }}>
-                  {s.v}
-                </div>
-                <div className="ib-small ib-muted">{s.h}</div>
-              </dd>
-            </div>
-          ))}
-        </dl>
-
         {/* Board */}
         <main style={{ display: "flex", flexDirection: "column", gap: 18 }}>
           <div
@@ -663,11 +453,11 @@ export default function Screen() {
             <button
               type="button"
               className="ib-btn ib-btn-quiet"
-              onClick={() => setLoading(true)}
-              disabled={loading || dataMode !== "live"}
+              onClick={loadFirst}
+              disabled={status === "loading"}
             >
               <Icons.Clock className="w-4 h-4" aria-hidden="true" />{" "}
-              {loading ? "Refreshing…" : "Refresh board"}
+              {status === "loading" ? "Refreshing…" : "Refresh board"}
             </button>
           </div>
 
@@ -726,7 +516,7 @@ export default function Screen() {
             ) : null}
           </div>
 
-          {loading ? (
+          {status === "loading" ? (
             <div
               aria-busy="true"
               aria-label="Loading ideas"
@@ -754,7 +544,7 @@ export default function Screen() {
               ))}
               <span className="ib-small ib-muted">Fetching the latest ranking…</span>
             </div>
-          ) : dataMode === "offline" ? (
+          ) : status === "error" ? (
             <div
               className="ib-card"
               style={{
@@ -776,12 +566,12 @@ export default function Screen() {
                 votes or ideas were changed. Check your connection and try again.
               </p>
               <div>
-                <button type="button" className="ib-btn ib-btn-accent" onClick={retry}>
+                <button type="button" className="ib-btn ib-btn-accent" onClick={loadFirst}>
                   Try again
                 </button>
               </div>
             </div>
-          ) : visible.length === 0 ? (
+          ) : ideas.length === 0 ? (
             <div className="ib-card" style={{ padding: 28 }}>
               <UI.Empty
                 title="No ideas yet. Yours could be the first."
@@ -800,57 +590,26 @@ export default function Screen() {
           ) : (
             <>
               <ol
-                key={current}
-                aria-label={"Ideas ranked by votes, page " + current + " of " + pages}
+                aria-label="Ideas ranked by votes"
                 style={{ margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 12 }}
               >
-                {slice.map((idea, index) => (
+                {ideas.map((idea, index) => (
                   <Ticket key={idea.id} idea={idea} index={index} />
                 ))}
               </ol>
 
-              <nav
-                aria-label="Board pages"
-                className="ib-card"
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  padding: "12px 12px 12px 24px",
-                }}
-              >
-                <div style={{ fontSize: 15 }}>
-                  <span style={{ fontWeight: 600 }}>
-                    Page {current} of {pages}
-                  </span>
-                  <span className="ib-muted">
-                    {" "}
-                    · ideas {start + 1}–{start + slice.length} of {visible.length}
-                  </span>
-                </div>
-                <div style={{ display: "flex", gap: 12 }}>
+              {nextCursor ? (
+                <div style={{ display: "flex", justifyContent: "center" }}>
                   <button
                     type="button"
                     className="ib-btn"
-                    onClick={() => goPage(current - 1)}
-                    disabled={current === 1}
-                    style={current === 1 ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
+                    onClick={loadMore}
+                    disabled={loadingMore}
                   >
-                    <Icons.ChevronLeft className="w-4 h-4" aria-hidden="true" /> Previous
-                  </button>
-                  <button
-                    type="button"
-                    className="ib-btn"
-                    onClick={() => goPage(current + 1)}
-                    disabled={current === pages}
-                    style={current === pages ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
-                  >
-                    Next <Icons.ChevronRight className="w-4 h-4" aria-hidden="true" />
+                    {loadingMore ? "Loading…" : "Load more ideas"}
                   </button>
                 </div>
-              </nav>
+              ) : null}
             </>
           )}
         </main>

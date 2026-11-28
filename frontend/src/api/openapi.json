@@ -197,6 +197,77 @@
         ]
       }
     },
+    "/ideas": {
+      "get": {
+        "tags": [
+          "Ideas"
+        ],
+        "summary": "List Ideas",
+        "description": "Public ranked list of ideas: vote count desc, created at desc, id desc.\n\nNo login needed. When a valid Bearer token is sent, each item includes has_voted.\nNever includes author emails.",
+        "operationId": "list_ideas_ideas_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Ideas per page.",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Ideas per page."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Cursor from the previous page; omit for the first page.",
+              "title": "Cursor"
+            },
+            "description": "Cursor from the previous page; omit for the first page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdeaPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The page cursor is not valid. Reload the board from the first page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -276,6 +347,86 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "IdeaPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IdeaRead"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Ideas of this page, in ranking order."
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor",
+            "description": "Opaque cursor for the next page; null on the last page. Send it back as the cursor query parameter."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "IdeaPage",
+        "description": "One page of the ranked board: vote count desc, newest first, then id desc."
+      },
+      "IdeaRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "Short description of the idea."
+          },
+          "voteCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Votecount",
+            "description": "Number of votes the idea has."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "hasVoted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hasvoted",
+            "description": "Whether the signed-in user voted for this idea. Present only when a valid Bearer token is sent; null otherwise."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "voteCount",
+          "createdAt"
+        ],
+        "title": "IdeaRead",
+        "description": "One idea on the board. Carries no author data: never an email."
       },
       "LoginRequest": {
         "properties": {

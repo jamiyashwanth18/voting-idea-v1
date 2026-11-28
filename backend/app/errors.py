@@ -36,6 +36,13 @@ NOT_AUTHENTICATED = ApiError(
     "Your session has ended. Log in again.",
 )
 
+# Ideas
+INVALID_CURSOR = ApiError(
+    HTTPStatus.UNPROCESSABLE_ENTITY,
+    "INVALID_CURSOR",
+    "The page cursor is not valid. Reload the board from the first page.",
+)
+
 
 class ApiException(Exception):
     """Raised by a route; the app turns it into {"code", "message"} with the error's status."""

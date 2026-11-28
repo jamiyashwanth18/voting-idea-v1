@@ -86,6 +86,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ideas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Ideas
+         * @description Public ranked list of ideas: vote count desc, created at desc, id desc.
+         *
+         *     No login needed. When a valid Bearer token is sent, each item includes has_voted.
+         *     Never includes author emails.
+         */
+        get: operations["list_ideas_ideas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -130,6 +153,52 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * IdeaPage
+         * @description One page of the ranked board: vote count desc, newest first, then id desc.
+         */
+        IdeaPage: {
+            /**
+             * Items
+             * @description Ideas of this page, in ranking order.
+             */
+            items: components["schemas"]["IdeaRead"][];
+            /**
+             * Nextcursor
+             * @description Opaque cursor for the next page; null on the last page. Send it back as the cursor query parameter.
+             */
+            nextCursor?: string | null;
+        };
+        /**
+         * IdeaRead
+         * @description One idea on the board. Carries no author data: never an email.
+         */
+        IdeaRead: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Description
+             * @description Short description of the idea.
+             */
+            description: string;
+            /**
+             * Votecount
+             * @description Number of votes the idea has.
+             */
+            voteCount: number;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /**
+             * Hasvoted
+             * @description Whether the signed-in user voted for this idea. Present only when a valid Bearer token is sent; null otherwise.
+             */
+            hasVoted?: boolean | null;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -351,6 +420,40 @@ export interface operations {
             };
             /** @description Your session has ended. Log in again. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_ideas_ideas_get: {
+        parameters: {
+            query?: {
+                /** @description Ideas per page. */
+                limit?: number;
+                /** @description Cursor from the previous page; omit for the first page. */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdeaPage"];
+                };
+            };
+            /** @description The page cursor is not valid. Reload the board from the first page. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
