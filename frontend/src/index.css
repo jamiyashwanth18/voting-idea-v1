@@ -1,18 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --brand-primary: #2563eb;
-  --brand-accent: #7c3aed;
-  --brand-neutral: #64748b;
-  --brand-radius: 0.5rem;
-  --brand-font-heading: system-ui, sans-serif;
-  --brand-font-body: system-ui, sans-serif;
+  --brand-primary: #3d2217;
+  --brand-accent: #6e1c1a;
+  --brand-neutral: #737373;
+  --brand-radius: 28px;
+  --brand-font-heading: Gabarito, "Gabarito Fallback", "Arial Black", Arial, sans-serif;
+  --brand-font-body: "Rethink Sans", "Rethink Sans Fallback", Arial, sans-serif;
   --brand-surface: #ffffff;
   --brand-border: #e2e8f0;
   --brand-fg: #0f172a;
   --brand-fg-muted: #64748b;
   --brand-hover: #f1f5f9;
-  --brand-background: #ffffff;
+  --brand-background: #fee7a6;
 }
 
 body {
