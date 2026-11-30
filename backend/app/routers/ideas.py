@@ -7,12 +7,13 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import errors, ideas_service
 from app.auth import current_session, current_user, user_key
 from app.database import get_db
-from app.models import User
+from app.models import User, Vote
 from app.rate_limit import post_limiter, vote_limiter
 from app.schemas import ErrorResponse, IdeaCreate, IdeaPage, IdeaRead
 
@@ -67,10 +68,20 @@ def limit_posts_by_user(
 
 
 def limit_votes_by_user(
-    user: Annotated[User, Depends(current_user)], db: Annotated[Session, Depends(get_db)]
+    idea_id: str,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[Session, Depends(get_db)],
 ) -> User:
-    """The signed-in user, once refused if not logged in, then limited per user."""
-    vote_limiter.enforce(db, user_key(user))
+    """The signed-in user, once refused if not logged in, then limited per user.
+
+    A repeat vote on an idea the user already voted for is not a new attempt: it is not
+    counted, so repeated or simultaneous clicks are all answered "already voted".
+    """
+    already = db.scalars(
+        select(Vote.id).where(Vote.user_id == user_key(user), Vote.idea_id == idea_id)
+    ).first()
+    if already is None:
+        vote_limiter.enforce(db, user_key(user))
     return user
 
 

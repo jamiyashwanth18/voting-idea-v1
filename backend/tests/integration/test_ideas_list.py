@@ -5,13 +5,15 @@ through the API: an idea is posted by a signed-in user, and each vote is one use
 """
 
 import secrets
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.auth import USER_ROLE, ensure_user
+from app.auth import USER_ROLE, ensure_user, find_user, user_key
+from app.models import Idea, Vote
 
 
 def _bearer(tok: str) -> dict[str, str]:
@@ -141,12 +143,31 @@ def test_tc014_public_list_is_ranked_and_hides_author_emails(
 def test_tc015_paging_through_ideas_gives_no_repeats_or_gaps(
     client: TestClient, db_session: Session
 ) -> None:
-    heads = _voters(client, db_session, 4)
+    # Set up directly in the database: posting 25 ideas as one user is rate limited, and
+    # the case only says the 25 ideas exist.
+    voter_keys = []
+    for number in range(3):
+        email, _pw = _account(db_session, f"voter{number}")
+        user = find_user(db_session, email)
+        assert user is not None
+        voter_keys.append(user_key(user))
     titles = [f"Idea {number:02d}" for number in range(1, 26)]
+    start = datetime.now(UTC) - timedelta(hours=1)
     for number, title in enumerate(titles):
-        idea_id = _post_idea(client, heads[0], title, f"Description of {title}")
-        for head in heads[: number % 4]:
-            _vote(client, head, idea_id)
+        votes = number % 4
+        idea = Idea(
+            id=str(uuid4()),
+            author_id=voter_keys[0],
+            title=title,
+            description=f"Description of {title}",
+            vote_count=votes,
+            created_at=start + timedelta(seconds=number),
+        )
+        db_session.add(idea)
+        db_session.flush()
+        for key in voter_keys[:votes]:
+            db_session.add(Vote(id=str(uuid4()), user_id=key, idea_id=idea.id))
+    db_session.flush()
 
     first = client.get("/ideas", params={"limit": 10})
     assert first.status_code == 200, first.text
@@ -255,11 +276,33 @@ def test_tc055_ideas_come_back_ordered_by_vote_count_highest_first(
 def test_tc057_ranking_continues_across_pages_with_no_repeats_or_gaps(
     client: TestClient, db_session: Session
 ) -> None:
-    heads = _voters(client, db_session, 15)
+    # Set up directly in the database: posting and voting through the API is rate limited
+    # per user, and the case only says the 120 ideas exist.
+    voter_keys = []
+    for number in range(15):
+        email, _pw = _account(db_session, f"voter{number}")
+        user = find_user(db_session, email)
+        assert user is not None
+        voter_keys.append(user_key(user))
     created: dict[str, str] = {}
+    start = datetime.now(UTC) - timedelta(hours=1)
     for number in range(120):
         title = f"Idea {number:03d}"
-        created[title] = _post_with_votes(client, heads[0], heads, title, number % 16)
+        votes = number % 16
+        idea = Idea(
+            id=str(uuid4()),
+            author_id=voter_keys[0],
+            title=title,
+            description=f"Description of {title}",
+            vote_count=votes,
+            created_at=start + timedelta(seconds=number),
+        )
+        db_session.add(idea)
+        db_session.flush()
+        for key in voter_keys[:votes]:
+            db_session.add(Vote(id=str(uuid4()), user_id=key, idea_id=idea.id))
+        created[title] = idea.id
+    db_session.flush()
 
     pages: list[list[dict[str, Any]]] = []
     cursor = None
@@ -499,10 +542,30 @@ def _big_board(client: TestClient, db_session: Session) -> list[str]:
     Idea 001 to 010 have 3 votes, Idea 011 to 020 have 2 votes, the rest have none.
     Returns the titles in the ranking the board must show: votes high to low, newest first.
     """
-    heads = _voters(client, db_session, 3)
+    # The board is set up directly in the database: posting and voting through the API is
+    # rate limited per user, and the case only says the board holds these ideas.
+    voter_keys = []
+    for number in range(3):
+        email, pw = _account(db_session, f"voter{number}")
+        user = find_user(db_session, email)
+        assert user is not None
+        voter_keys.append(user_key(user))
+    start = datetime.now(UTC) - timedelta(hours=1)
     for number in range(1, 121):
         votes = 3 if number <= 10 else 2 if number <= 20 else 0
-        _post_with_votes(client, heads[0], heads, f"Idea {number:03d}", votes)
+        idea = Idea(
+            id=str(uuid4()),
+            author_id=voter_keys[0],
+            title=f"Idea {number:03d}",
+            description=f"Description of Idea {number:03d}",
+            vote_count=votes,
+            created_at=start + timedelta(seconds=number),
+        )
+        db_session.add(idea)
+        db_session.flush()
+        for key in voter_keys[:votes]:
+            db_session.add(Vote(id=str(uuid4()), user_id=key, idea_id=idea.id))
+    db_session.flush()
     by_votes = {3: [], 2: [], 0: []}
     for number in range(120, 0, -1):
         votes = 3 if number <= 10 else 2 if number <= 20 else 0
@@ -585,9 +648,11 @@ def test_tc051_order_continues_from_page_1_to_page_2_with_no_repeat_or_gap(
 def test_tc052_ideas_with_equal_votes_stay_in_a_stable_order_across_all_pages(
     client: TestClient, db_session: Session
 ) -> None:
-    heads = _voters(client, db_session, 1)
+    # Posting is rate limited per user (5 per minute), so each of 8 users posts 5 ideas.
+    heads = _voters(client, db_session, 8)
     for number in range(1, 41):
-        _post_idea(client, heads[0], f"Tie {number:02d}", f"Description of Tie {number:02d}")
+        head = heads[(number - 1) // 5]
+        _post_idea(client, head, f"Tie {number:02d}", f"Description of Tie {number:02d}")
 
     items, sizes = _all_pages(client, 15)
 
