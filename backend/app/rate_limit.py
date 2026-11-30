@@ -21,10 +21,10 @@ def _float_setting(name: str, default: float) -> float:
     return float(os.getenv(name) or default)
 
 
-SIGNUP_ATTEMPTS = _int_setting("RATE_LIMIT_SIGNUP_ATTEMPTS", 20)
-LOGIN_FAILURES = _int_setting("RATE_LIMIT_LOGIN_FAILURES", 20)
-POST_ATTEMPTS = _int_setting("RATE_LIMIT_POST_ATTEMPTS", 200)
-VOTE_ATTEMPTS = _int_setting("RATE_LIMIT_VOTE_ATTEMPTS", 200)
+SIGNUP_ATTEMPTS = _int_setting("RATE_LIMIT_SIGNUP_ATTEMPTS", 5)
+LOGIN_FAILURES = _int_setting("RATE_LIMIT_LOGIN_FAILURES", 5)
+POST_ATTEMPTS = _int_setting("RATE_LIMIT_POST_ATTEMPTS", 5)
+VOTE_ATTEMPTS = _int_setting("RATE_LIMIT_VOTE_ATTEMPTS", 5)
 WINDOW_SECONDS = _float_setting("RATE_LIMIT_WINDOW_SECONDS", 60.0)
 
 

@@ -126,7 +126,9 @@ def authenticate(session: Session, email: str, password: str) -> User | None:
     if user is None:
         verify_password(password, _DUMMY_HASH)
         return None
-    return user if verify_password(password, user.password_hash or "") else None
+    if not verify_password(password, user.password_hash or "") or not user.is_active:
+        return None
+    return user
 
 
 def start_session(
@@ -191,7 +193,7 @@ def current_user(
 ) -> User:
     """The signed-in user. Add `Depends(current_user)` to any route that needs one."""
     user = session.get(User, _KEY_COLUMN.type.python_type(user_session.user_id))
-    if user is None:
+    if user is None or not user.is_active:
         raise _refused()
     return user
 
