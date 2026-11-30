@@ -55,6 +55,16 @@ describe("LogIn", () => {
     expect(window.localStorage.getItem("session_token")).toBe("t");
   });
 
+  it("[AC-036] never shows the password after a failed login", async () => {
+    const password = crypto.randomUUID();
+    post.mockResolvedValue({ error: { code: "INVALID_CREDENTIALS" }, response: { status: 401 } });
+    const { container } = renderScreen();
+    fill("maya@example.com", password);
+    submit();
+    expect(await screen.findByText(GENERIC)).toBeInTheDocument();
+    expect(container.textContent).not.toContain(password);
+  });
+
   it("[AC-030] returns to the board after login when the visitor came from a vote attempt", async () => {
     post.mockResolvedValue({
       data: {

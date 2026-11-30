@@ -272,6 +272,22 @@ describe("Board upvote", () => {
     window.localStorage.setItem("session_token", crypto.randomUUID());
   }
 
+  it("[AC-036] never shows an email address on the board", async () => {
+    signIn();
+    const { container } = renderScreen();
+    await screen.findByText("Idea title 1");
+    expect(container.textContent).not.toMatch(/\S+@\S+\.\S+/);
+  });
+
+  it("[AC-038] a rejected session is dropped and the user is asked to log in", async () => {
+    signIn();
+    post.mockResolvedValue({ error: { code: "NOT_AUTHENTICATED" }, response: { status: 401 } });
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: /^Upvote Idea title 1/ }));
+    expect(await screen.findByRole("group", { name: "Log in to vote" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("session_token")).toBeNull();
+  });
+
   it("[AC-024] adds exactly one vote and shows that the user has voted", async () => {
     signIn();
     post.mockResolvedValue({ data: idea(1, 10), response: { status: 200 } });
