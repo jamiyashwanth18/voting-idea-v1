@@ -137,6 +137,16 @@ function titles() {
   return screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
 }
 
+describe("Board read-only ideas", () => {
+  it("[AC-022] offers no edit or delete control on an idea, even when logged in", async () => {
+    window.localStorage.setItem("token", crypto.randomUUID());
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    expect(screen.queryByRole("button", { name: /edit|delete|remove/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /edit|delete|remove/i })).toBeNull();
+  });
+});
+
 describe("Board vote count", () => {
   it("[AC-015] shows 0 on an idea that has no votes", async () => {
     get.mockResolvedValue({ data: { items: [idea(1, 0)], nextCursor: null } });
