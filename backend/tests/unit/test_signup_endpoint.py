@@ -1,17 +1,7 @@
 import secrets
-from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-
-from app.routers.auth import signup_limiter
-
-
-@pytest.fixture(autouse=True)
-def _fresh_limiter() -> Iterator[None]:
-    signup_limiter.reset()
-    yield
-    signup_limiter.reset()
 
 
 def test_ac001_signup_creates_the_account_and_logs_in(client: TestClient) -> None:

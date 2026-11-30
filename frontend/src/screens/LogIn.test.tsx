@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
@@ -55,6 +55,39 @@ describe("LogIn", () => {
     expect(window.localStorage.getItem("session_token")).toBe("t");
   });
 
+  it("[AC-036] never shows the password after a failed login", async () => {
+    const password = crypto.randomUUID();
+    post.mockResolvedValue({ error: { code: "INVALID_CREDENTIALS" }, response: { status: 401 } });
+    const { container } = renderScreen();
+    fill("maya@example.com", password);
+    submit();
+    expect(await screen.findByText(GENERIC)).toBeInTheDocument();
+    expect(container.textContent).not.toContain(password);
+  });
+
+  it("[AC-030] returns to the board after login when the visitor came from a vote attempt", async () => {
+    post.mockResolvedValue({
+      data: {
+        token: "t",
+        user: { id: "1", email: "maya@example.com", role: "user" },
+        expiresAt: "2030-01-01T00:00:00Z",
+      },
+      response: { status: 200 },
+    });
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/log-in", state: { fromVote: true } }]}>
+        <Routes>
+          <Route path="/log-in" element={<LogIn />} />
+          <Route path="/board" element={<div>Board page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fill("maya@example.com", crypto.randomUUID());
+    submit();
+    expect(await screen.findByText("Board page")).toBeInTheDocument();
+    expect(window.localStorage.getItem("session_token")).toBe("t");
+  });
+
   it("[AC-006] shows one generic message for a wrong password", async () => {
     post.mockResolvedValue({
       error: { code: "INVALID_CREDENTIALS", message: "no" },
@@ -85,6 +118,16 @@ describe("LogIn", () => {
     submit();
     expect(screen.getByText("Enter the email address you signed up with.")).toBeInTheDocument();
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it("[AC-033] shows the try again message when log-in is rate limited", async () => {
+    post.mockResolvedValue({ error: { code: "RATE_LIMITED" }, response: { status: 429 } });
+    renderScreen();
+    fill("maya@example.com", crypto.randomUUID());
+    submit();
+    expect(await screen.findByText(/Too many log-in attempts/)).toBeInTheDocument();
+    expect(screen.getByText(/You can try again in/)).toBeInTheDocument();
+    expect(window.localStorage.getItem("session_token")).toBeNull();
   });
 
   it("[AC-006] shows a retry message when the API is down and stays logged out", async () => {

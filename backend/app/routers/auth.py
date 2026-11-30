@@ -1,7 +1,5 @@
 """Sign-up route."""
 
-import threading
-import time
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, status
@@ -21,6 +19,7 @@ from app.auth import (
 )
 from app.database import get_db
 from app.models import User, UserSession
+from app.rate_limit import login_limiter, signup_limiter
 from app.schemas import (
     CurrentUser,
     ErrorResponse,
@@ -33,63 +32,13 @@ from app.schemas import (
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
-SIGNUP_ATTEMPTS = 20
-SIGNUP_WINDOW_SECONDS = 60.0
-LOGIN_FAILURES = 20
-LOGIN_WINDOW_SECONDS = 60.0
-
-
-class RateLimiter:
-    """At most `limit` hits per key in a sliding window, kept in memory."""
-
-    def __init__(self, limit: int, window: float) -> None:
-        self.limit = limit
-        self.window = window
-        self._hits: dict[str, list[float]] = {}
-        self._lock = threading.Lock()
-
-    def allow(self, key: str, now: float | None = None) -> bool:
-        now = time.monotonic() if now is None else now
-        with self._lock:
-            recent = [t for t in self._hits.get(key, []) if now - t < self.window]
-            if len(recent) >= self.limit:
-                self._hits[key] = recent
-                return False
-            recent.append(now)
-            self._hits[key] = recent
-            return True
-
-    def exceeded(self, key: str, now: float | None = None) -> bool:
-        """True when `key` already has `limit` hits in the window; records nothing."""
-        now = time.monotonic() if now is None else now
-        with self._lock:
-            return len([t for t in self._hits.get(key, []) if now - t < self.window]) >= self.limit
-
-    def hit(self, key: str, now: float | None = None) -> None:
-        """Record one hit for `key`."""
-        now = time.monotonic() if now is None else now
-        with self._lock:
-            recent = [t for t in self._hits.get(key, []) if now - t < self.window]
-            recent.append(now)
-            self._hits[key] = recent
-
-    def reset(self) -> None:
-        with self._lock:
-            self._hits.clear()
-
-
-signup_limiter = RateLimiter(SIGNUP_ATTEMPTS, SIGNUP_WINDOW_SECONDS)
-# Failed logins per client IP: a user who signs in correctly is never slowed by it.
-login_limiter = RateLimiter(LOGIN_FAILURES, LOGIN_WINDOW_SECONDS)
-
 
 def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def limit_signup_by_ip(request: Request) -> None:
-    if not signup_limiter.allow(_client_ip(request)):
-        raise errors.ApiException(errors.RATE_LIMITED)
+def limit_signup_by_ip(request: Request, db: Annotated[Session, Depends(get_db)]) -> None:
+    signup_limiter.enforce(db, _client_ip(request))
 
 
 def _declared(*declared: errors.ApiError) -> dict[int | str, dict[str, Any]]:
@@ -132,11 +81,11 @@ def login(
     A wrong password and an unknown email return the same generic error.
     """
     ip = _client_ip(request)
-    if login_limiter.exceeded(ip):
+    if login_limiter.exceeded(session, ip):
         raise errors.ApiException(errors.RATE_LIMITED)
     user = authenticate(session, body.email, body.password)
     if user is None:
-        login_limiter.hit(ip)
+        login_limiter.hit(session, ip)
         raise errors.ApiException(errors.INVALID_CREDENTIALS)
     user_session = start_session(session, user)
     session.commit()

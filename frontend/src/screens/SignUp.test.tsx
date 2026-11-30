@@ -107,6 +107,15 @@ describe("SignUp", () => {
     expect(screen.getByLabelText("Email address")).toHaveValue("a@example.com");
   });
 
+  it("[AC-033] shows the try again message when sign-up is rate limited", async () => {
+    post.mockResolvedValue({ error: { code: "RATE_LIMITED" }, response: { status: 429 } });
+    renderScreen();
+    fill("a@example.com", crypto.randomUUID());
+    submit();
+    expect(await screen.findByText(/Too many attempts. Try again in/)).toBeInTheDocument();
+    expect(window.localStorage.getItem("session_token")).toBeNull();
+  });
+
   it("[AC-001] shows an error and keeps the input when the API is down", async () => {
     post.mockResolvedValue({ error: { detail: "down" }, response: { status: 503 } });
     renderScreen();

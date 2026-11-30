@@ -1,5 +1,4 @@
 import secrets
-from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,14 +8,7 @@ from sqlalchemy.orm import Session
 from app import errors, ideas_service
 from app.auth import USER_ROLE, ensure_user, find_user, user_key
 from app.models import Idea
-from app.routers.ideas import POST_ATTEMPTS, post_limiter
-
-
-@pytest.fixture(autouse=True)
-def _fresh_limiter() -> Iterator[None]:
-    post_limiter.reset()
-    yield
-    post_limiter.reset()
+from app.rate_limit import POST_ATTEMPTS
 
 
 def _user_id(db_session: Session, email: str) -> str:

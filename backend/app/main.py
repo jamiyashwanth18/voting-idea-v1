@@ -10,16 +10,19 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app import errors, ideas_service
-from app.database import DATABASE_URL, engine
+from app.database import DATABASE_URL, engine, get_db
 from app.routers import auth as auth_routes
 from app.routers import ideas as ideas_routes
 from app.seed import seed_from_env
@@ -127,7 +130,14 @@ async def validation_handler(request: Request, exc: RequestValidationError) -> J
     )
 
 
-@app.get("/health")
-async def health() -> dict[str, str]:
-    """Liveness probe, and the only route here that is not a stub."""
+@app.get("/health", response_model=None)
+def health(db: Annotated[Session, Depends(get_db)]) -> dict[str, str] | JSONResponse:
+    """Health probe: reports ok only when the database answers a trivial query."""
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "error", "detail": "The database cannot be reached."},
+        )
     return {"status": "ok"}

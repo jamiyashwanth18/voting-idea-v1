@@ -1,5 +1,4 @@
 import secrets
-from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,16 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.auth import USER_ROLE, ensure_user
 from app.models import UserSession
-from app.routers.auth import LOGIN_FAILURES, login_limiter
+from app.rate_limit import LOGIN_FAILURES
 
 EMAIL = "login-user@example.com"
-
-
-@pytest.fixture(autouse=True)
-def _fresh_limiter() -> Iterator[None]:
-    login_limiter.reset()
-    yield
-    login_limiter.reset()
 
 
 @pytest.fixture

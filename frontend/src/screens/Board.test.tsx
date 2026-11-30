@@ -48,6 +48,15 @@ describe("Board public list", () => {
     expect(get).toHaveBeenCalledWith("/ideas", expect.anything());
   });
 
+  it("[AC-029] a visitor who upvotes sends no vote and is prompted to log in or sign up", async () => {
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    fireEvent.click(screen.getByRole("button", { name: /Upvote Idea title 1/ }));
+    expect(screen.getByRole("group", { name: "Log in to vote" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Create an account/ })).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it("[AC-010] shows a loading state while the ideas load", () => {
     get.mockReturnValue(new Promise(() => {}));
     renderScreen();
@@ -136,6 +145,37 @@ describe("Board public list", () => {
 function titles() {
   return screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
 }
+
+describe("Board read-only ideas", () => {
+  it("[AC-022] offers no edit or delete control on an idea, even when logged in", async () => {
+    window.localStorage.setItem("token", crypto.randomUUID());
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    expect(screen.queryByRole("button", { name: /edit|delete|remove/i })).toBeNull();
+    expect(screen.queryByRole("link", { name: /edit|delete|remove/i })).toBeNull();
+  });
+});
+
+describe("Board upvote-only controls", () => {
+  it("[AC-032] offers an upvote control and no downvote control on every idea", async () => {
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    expect(screen.getAllByRole("button", { name: /^Upvote / })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /downvote|down vote/i })).toBeNull();
+  });
+
+  it("[AC-031] offers no control to remove the vote on an idea already voted on", async () => {
+    window.localStorage.setItem("session_token", crypto.randomUUID());
+    post.mockResolvedValue({ data: idea(1, 10), response: { status: 200 } });
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: /^Upvote Idea title 1/ }));
+    await screen.findByRole("button", { name: "You voted for Idea title 1" });
+    expect(
+      screen.queryByRole("button", { name: /remove|undo|unvote|un-vote|cancel|downvote/i }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Upvote Idea title 1/ })).toBeNull();
+  });
+});
 
 describe("Board vote count", () => {
   it("[AC-015] shows 0 on an idea that has no votes", async () => {
@@ -232,6 +272,22 @@ describe("Board upvote", () => {
     window.localStorage.setItem("session_token", crypto.randomUUID());
   }
 
+  it("[AC-036] never shows an email address on the board", async () => {
+    signIn();
+    const { container } = renderScreen();
+    await screen.findByText("Idea title 1");
+    expect(container.textContent).not.toMatch(/\S+@\S+\.\S+/);
+  });
+
+  it("[AC-038] a rejected session is dropped and the user is asked to log in", async () => {
+    signIn();
+    post.mockResolvedValue({ error: { code: "NOT_AUTHENTICATED" }, response: { status: 401 } });
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: /^Upvote Idea title 1/ }));
+    expect(await screen.findByRole("group", { name: "Log in to vote" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("session_token")).toBeNull();
+  });
+
   it("[AC-024] adds exactly one vote and shows that the user has voted", async () => {
     signIn();
     post.mockResolvedValue({ data: idea(1, 10), response: { status: 200 } });
@@ -291,6 +347,15 @@ describe("Board upvote", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Upvote Idea title 1/ }));
     expect(await screen.findByText(/You have already voted on “Idea title 1”/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "You voted for Idea title 1" })).toBeInTheDocument();
+    expect(screen.getByLabelText("9 votes")).toBeInTheDocument();
+  });
+
+  it("[AC-033] says to try again later and keeps the count when voting is rate limited", async () => {
+    signIn();
+    post.mockResolvedValue({ error: { code: "RATE_LIMITED" }, response: { status: 429 } });
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: /^Upvote Idea title 1/ }));
+    expect(await screen.findByText(/Try again in/)).toBeInTheDocument();
     expect(screen.getByLabelText("9 votes")).toBeInTheDocument();
   });
 

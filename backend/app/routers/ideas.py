@@ -1,29 +1,26 @@
 """Idea board route: the public, ranked, paginated list of ideas."""
 
 import asyncio
-import os
 import threading
 from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import errors, ideas_service
 from app.auth import current_session, current_user, user_key
 from app.database import get_db
-from app.models import User
-from app.routers.auth import RateLimiter
+from app.models import User, Vote
+from app.rate_limit import post_limiter, vote_limiter
 from app.schemas import ErrorResponse, IdeaCreate, IdeaPage, IdeaRead
 
 router = APIRouter(prefix="/ideas", tags=["Ideas"])
 
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
-# Rate limit thresholds are configuration: POST_RATE_LIMIT posts (and votes) per user per window.
-POST_ATTEMPTS = int(os.getenv("POST_RATE_LIMIT") or 200)
-POST_WINDOW_SECONDS = float(os.getenv("POST_RATE_WINDOW_SECONDS") or 60.0)
 
 _vote_gate = threading.Lock()
 
@@ -62,23 +59,29 @@ def _declared(*declared: errors.ApiError) -> dict[int | str, dict[str, Any]]:
     return {e.status: {"model": ErrorResponse, "description": e.message} for e in declared}
 
 
-post_limiter = RateLimiter(POST_ATTEMPTS, POST_WINDOW_SECONDS)
-
-
-def limit_posts_by_user(user: Annotated[User, Depends(current_user)]) -> User:
+def limit_posts_by_user(
+    user: Annotated[User, Depends(current_user)], db: Annotated[Session, Depends(get_db)]
+) -> User:
     """The signed-in user, once refused if not logged in, then limited per user."""
-    if not post_limiter.allow(user_key(user)):
-        raise errors.ApiException(errors.RATE_LIMITED)
+    post_limiter.enforce(db, user_key(user))
     return user
 
 
-vote_limiter = RateLimiter(POST_ATTEMPTS, POST_WINDOW_SECONDS)
+def limit_votes_by_user(
+    idea_id: str,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> User:
+    """The signed-in user, once refused if not logged in, then limited per user.
 
-
-def limit_votes_by_user(user: Annotated[User, Depends(current_user)]) -> User:
-    """The signed-in user, once refused if not logged in, then limited per user."""
-    if not vote_limiter.allow(user_key(user)):
-        raise errors.ApiException(errors.RATE_LIMITED)
+    A repeat vote on an idea the user already voted for is not a new attempt: it is not
+    counted, so repeated or simultaneous clicks are all answered "already voted".
+    """
+    already = db.scalars(
+        select(Vote.id).where(Vote.user_id == user_key(user), Vote.idea_id == idea_id)
+    ).first()
+    if already is None:
+        vote_limiter.enforce(db, user_key(user))
     return user
 
 
