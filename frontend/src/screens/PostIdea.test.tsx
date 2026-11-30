@@ -116,6 +116,16 @@ describe("PostIdea", () => {
     expect(screen.getByLabelText("Title")).toHaveValue("A title");
   });
 
+  it("[AC-033] shows the try again message and keeps the input when posting is rate limited", async () => {
+    post.mockResolvedValue({ error: { code: "RATE_LIMITED" }, response: { status: 429 } });
+    renderScreen();
+    fill("A title", "A description");
+    submit();
+    expect(await screen.findByText(/Try again in a moment/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toHaveValue("A title");
+    expect(screen.getByLabelText("Short description")).toHaveValue("A description");
+  });
+
   it("[AC-021] prompts to log in when there is no session and posts nothing", () => {
     window.localStorage.clear();
     renderScreen();

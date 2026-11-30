@@ -334,6 +334,15 @@ describe("Board upvote", () => {
     expect(screen.getByLabelText("9 votes")).toBeInTheDocument();
   });
 
+  it("[AC-033] says to try again later and keeps the count when voting is rate limited", async () => {
+    signIn();
+    post.mockResolvedValue({ error: { code: "RATE_LIMITED" }, response: { status: 429 } });
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: /^Upvote Idea title 1/ }));
+    expect(await screen.findByText(/Try again in/)).toBeInTheDocument();
+    expect(screen.getByLabelText("9 votes")).toBeInTheDocument();
+  });
+
   it("[AC-024] keeps the count and says so when the vote cannot be sent", async () => {
     signIn();
     post.mockRejectedValue(new Error("offline"));

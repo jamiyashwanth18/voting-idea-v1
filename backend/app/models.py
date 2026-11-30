@@ -73,6 +73,16 @@ class Vote(Base):
     )
 
 
+class RateLimitCounter(Base):
+    """Attempts of one client (`key` is "scope:client") since `window_start`."""
+
+    __tablename__ = "rate_limit_counters"
+
+    key: Mapped[str] = mapped_column(String(255), primary_key=True, nullable=False)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+
+
 class UserSession(Base):
     """A login. It ends at `expires_at` (maximum lifetime) or when its row is deleted (log out)."""
 

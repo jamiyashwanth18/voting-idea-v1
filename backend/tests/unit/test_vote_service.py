@@ -1,5 +1,4 @@
 import secrets
-from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
@@ -12,14 +11,7 @@ from sqlalchemy.orm import Session
 from app import errors, ideas_service
 from app.auth import USER_ROLE, ensure_user, find_user, user_key
 from app.models import Idea, Vote
-from app.routers.ideas import POST_ATTEMPTS, vote_limiter
-
-
-@pytest.fixture(autouse=True)
-def _fresh_limiter() -> Iterator[None]:
-    vote_limiter.reset()
-    yield
-    vote_limiter.reset()
+from app.rate_limit import VOTE_ATTEMPTS
 
 
 def _user_id(db_session: Session, email: str | None = None) -> str:
@@ -225,7 +217,7 @@ def test_ac026_voting_is_rate_limited_per_user(
     auth_client: TestClient, db_session: Session
 ) -> None:
     idea = _idea(db_session, _user_id(db_session))
-    for _ in range(POST_ATTEMPTS):
+    for _ in range(VOTE_ATTEMPTS):
         auth_client.post(f"/ideas/{idea.id}/vote")
 
     response = auth_client.post(f"/ideas/{idea.id}/vote")

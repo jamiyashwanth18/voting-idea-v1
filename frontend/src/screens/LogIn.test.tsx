@@ -110,6 +110,16 @@ describe("LogIn", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it("[AC-033] shows the try again message when log-in is rate limited", async () => {
+    post.mockResolvedValue({ error: { code: "RATE_LIMITED" }, response: { status: 429 } });
+    renderScreen();
+    fill("maya@example.com", crypto.randomUUID());
+    submit();
+    expect(await screen.findByText(/Too many log-in attempts/)).toBeInTheDocument();
+    expect(screen.getByText(/You can try again in/)).toBeInTheDocument();
+    expect(window.localStorage.getItem("session_token")).toBeNull();
+  });
+
   it("[AC-006] shows a retry message when the API is down and stays logged out", async () => {
     post.mockResolvedValue({ error: { detail: "down" }, response: { status: 503 } });
     renderScreen();
