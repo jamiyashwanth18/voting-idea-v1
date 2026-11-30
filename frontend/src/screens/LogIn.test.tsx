@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
@@ -52,6 +52,29 @@ describe("LogIn", () => {
     expect(post).toHaveBeenCalledWith("/auth/login", {
       body: { email: "maya@example.com", password },
     });
+    expect(window.localStorage.getItem("session_token")).toBe("t");
+  });
+
+  it("[AC-030] returns to the board after login when the visitor came from a vote attempt", async () => {
+    post.mockResolvedValue({
+      data: {
+        token: "t",
+        user: { id: "1", email: "maya@example.com", role: "user" },
+        expiresAt: "2030-01-01T00:00:00Z",
+      },
+      response: { status: 200 },
+    });
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/log-in", state: { fromVote: true } }]}>
+        <Routes>
+          <Route path="/log-in" element={<LogIn />} />
+          <Route path="/board" element={<div>Board page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fill("maya@example.com", crypto.randomUUID());
+    submit();
+    expect(await screen.findByText("Board page")).toBeInTheDocument();
     expect(window.localStorage.getItem("session_token")).toBe("t");
   });
 

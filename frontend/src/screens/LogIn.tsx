@@ -1,6 +1,7 @@
 // @ts-nocheck -- generated from the approved design under its JS runtime contract; not hand-written TypeScript.
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import React from "react";
+import { useLocation } from "react-router-dom";
 
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
@@ -28,6 +29,7 @@ function formatClock(total) {
 
 export default function Screen() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [showPw, setShowPw] = React.useState(false);
@@ -114,6 +116,10 @@ export default function Screen() {
     if (!mounted.current) return;
     if (result && result.data) {
       setSessionToken(result.data.token);
+      if (location.state && location.state.fromVote) {
+        navigate("board");
+        return;
+      }
       setLoggedInEmail(result.data.user.email);
       setPassword("");
       setPendingAtLogin(pending);

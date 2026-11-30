@@ -394,7 +394,7 @@ export default function Screen() {
               <button
                 type="button"
                 className="ib-btn ib-btn-accent"
-                onClick={() => navigate("log-in")}
+                onClick={() => navigate("log-in", { fromVote: true })}
               >
                 Log in <Icons.ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>

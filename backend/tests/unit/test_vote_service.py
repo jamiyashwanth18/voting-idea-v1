@@ -199,6 +199,28 @@ def test_nfr005_voting_with_a_bad_token_is_refused(client: TestClient, db_sessio
     assert _votes(db_session, idea.id) == 0
 
 
+def test_ac029_a_visitor_vote_is_refused_and_no_vote_is_recorded(
+    client: TestClient, db_session: Session
+) -> None:
+    idea = _idea(db_session, _user_id(db_session))
+
+    for headers in ({}, {"Authorization": "Bearer"}, {"Authorization": "Basic abc"}):
+        response = client.post(f"/ideas/{idea.id}/vote", headers=headers)
+        assert response.status_code == 401
+        assert response.json()["code"] == "NOT_AUTHENTICATED"
+
+    db_session.refresh(idea)
+    assert idea.vote_count == 0
+    assert _votes(db_session, idea.id) == 0
+
+
+def test_ac029_a_visitor_is_refused_before_the_idea_is_looked_up(client: TestClient) -> None:
+    response = client.post(f"/ideas/{uuid4()}/vote")
+
+    assert response.status_code == 401
+    assert response.json()["code"] == "NOT_AUTHENTICATED"
+
+
 def test_ac026_voting_is_rate_limited_per_user(
     auth_client: TestClient, db_session: Session
 ) -> None:

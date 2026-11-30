@@ -26,7 +26,8 @@ export function toPath(route: string): string {
   );
 }
 
-export function useNavigate(): (route: string) => void {
+export function useNavigate(): (route: string, state?: unknown) => void {
   const navigate = useRouterNavigate();
-  return (route: string) => navigate(toPath(route));
+  return (route: string, state?: unknown) =>
+    state === undefined ? navigate(toPath(route)) : navigate(toPath(route), { state });
 }

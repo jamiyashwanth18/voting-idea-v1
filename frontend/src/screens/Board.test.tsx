@@ -48,6 +48,15 @@ describe("Board public list", () => {
     expect(get).toHaveBeenCalledWith("/ideas", expect.anything());
   });
 
+  it("[AC-029] a visitor who upvotes sends no vote and is prompted to log in or sign up", async () => {
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    fireEvent.click(screen.getByRole("button", { name: /Upvote Idea title 1/ }));
+    expect(screen.getByRole("group", { name: "Log in to vote" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Create an account/ })).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it("[AC-010] shows a loading state while the ideas load", () => {
     get.mockReturnValue(new Promise(() => {}));
     renderScreen();
