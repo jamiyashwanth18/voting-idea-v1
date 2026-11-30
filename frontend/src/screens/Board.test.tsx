@@ -156,6 +156,27 @@ describe("Board read-only ideas", () => {
   });
 });
 
+describe("Board upvote-only controls", () => {
+  it("[AC-032] offers an upvote control and no downvote control on every idea", async () => {
+    renderScreen();
+    await screen.findByText("Idea title 1");
+    expect(screen.getAllByRole("button", { name: /^Upvote / })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /downvote|down vote/i })).toBeNull();
+  });
+
+  it("[AC-031] offers no control to remove the vote on an idea already voted on", async () => {
+    window.localStorage.setItem("session_token", crypto.randomUUID());
+    post.mockResolvedValue({ data: idea(1, 10), response: { status: 200 } });
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: /^Upvote Idea title 1/ }));
+    await screen.findByRole("button", { name: "You voted for Idea title 1" });
+    expect(
+      screen.queryByRole("button", { name: /remove|undo|unvote|un-vote|cancel|downvote/i }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Upvote Idea title 1/ })).toBeNull();
+  });
+});
+
 describe("Board vote count", () => {
   it("[AC-015] shows 0 on an idea that has no votes", async () => {
     get.mockResolvedValue({ data: { items: [idea(1, 0)], nextCursor: null } });
